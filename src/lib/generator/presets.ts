@@ -1,0 +1,226 @@
+import type {
+  ExamThemeId,
+  ExamType,
+  ExerciseType,
+  GradeLevel,
+} from "@/types/exam";
+
+export const EXERCISE_CATALOG: {
+  type: ExerciseType;
+  labelVi: string;
+  skill: "THEORY" | "LISTENING" | "READING_WRITING" | "SPEAKING";
+  recommendedGrades: GradeLevel[];
+}[] = [
+  {
+    type: "unit-theory",
+    labelVi: "Bảng tổng hợp Từ vựng & Mẫu câu theo Unit",
+    skill: "THEORY",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+  {
+    type: "listen-number",
+    labelVi: "Listening 1: Listen and number (Nghe & đánh số tranh a–e)",
+    skill: "LISTENING",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+  {
+    type: "listen-tick-cross",
+    labelVi: "Listening 2: Listen and tick (✓) or cross (✗)",
+    skill: "LISTENING",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+  {
+    type: "listen-write",
+    labelVi: "Listening 3: Listen and write the missing word",
+    skill: "LISTENING",
+    recommendedGrades: [3, 4, 5],
+  },
+  {
+    type: "missing-letter",
+    labelVi: "Look and write the missing letter (Điền chữ cái thiếu + tranh)",
+    skill: "READING_WRITING",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+  {
+    type: "unscramble-letters",
+    labelVi: "Look and put the letters in order (Sắp xếp chữ cái + tranh)",
+    skill: "READING_WRITING",
+    recommendedGrades: [1, 2, 3, 4],
+  },
+  {
+    type: "look-write-word",
+    labelVi: "Look at the pictures and write the words",
+    skill: "READING_WRITING",
+    recommendedGrades: [1, 2, 3, 4],
+  },
+  {
+    type: "odd-one-out",
+    labelVi: "Circle the odd one out (Khoanh từ khác nhóm)",
+    skill: "READING_WRITING",
+    recommendedGrades: [2, 3, 4, 5],
+  },
+  {
+    type: "word-categorize",
+    labelVi: "Write the words in the correct groups (Phân loại từ vào bảng)",
+    skill: "READING_WRITING",
+    recommendedGrades: [3, 4, 5],
+  },
+  {
+    type: "picture-word-match",
+    labelVi: "Read and match (Nối câu hỏi – câu trả lời / từ – nghĩa)",
+    skill: "READING_WRITING",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+  {
+    type: "mcq",
+    labelVi: "Choose the correct answer A, B, C, D (Trắc nghiệm)",
+    skill: "READING_WRITING",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+  {
+    type: "speech-bubble",
+    labelVi: "Speech Bubbles: Look at the characters and write",
+    skill: "READING_WRITING",
+    recommendedGrades: [1, 2, 3, 4],
+  },
+  {
+    type: "look-tick-cross",
+    labelVi: "Look, read and tick (✓) or cross (✗)",
+    skill: "READING_WRITING",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+  {
+    type: "dialogue-complete",
+    labelVi: "Complete the dialogue with words in the box",
+    skill: "READING_WRITING",
+    recommendedGrades: [3, 4, 5],
+  },
+  {
+    type: "reading-cloze",
+    labelVi: "Read and complete the text (Điền từ vào đoạn văn)",
+    skill: "READING_WRITING",
+    recommendedGrades: [3, 4, 5],
+  },
+  {
+    type: "reading-tf",
+    labelVi: "Read and tick/circle True or False (Đọc hiểu Đúng/Sai)",
+    skill: "READING_WRITING",
+    recommendedGrades: [3, 4, 5],
+  },
+  {
+    type: "reading-mcq",
+    labelVi: "Read the passage and circle A, B, C or D",
+    skill: "READING_WRITING",
+    recommendedGrades: [4, 5],
+  },
+  {
+    type: "reorder-words",
+    labelVi: "Reorder the words to make correct sentences (Sắp xếp câu)",
+    skill: "READING_WRITING",
+    recommendedGrades: [2, 3, 4, 5],
+  },
+  {
+    type: "error-correction",
+    labelVi: "Find the mistake and rewrite the correct sentence",
+    skill: "READING_WRITING",
+    recommendedGrades: [4, 5],
+  },
+  {
+    type: "translate-vi-en",
+    labelVi: "Translate into English (Dịch câu Việt – Anh có tranh gợi ý)",
+    skill: "READING_WRITING",
+    recommendedGrades: [2, 3, 4, 5],
+  },
+  {
+    type: "speaking-cues",
+    labelVi: "Speaking Test: 8–10 Picture Cues & Teacher Questions",
+    skill: "SPEAKING",
+    recommendedGrades: [1, 2, 3, 4, 5],
+  },
+];
+
+export function getPresetExercises(
+  grade: GradeLevel,
+  examType: ExamType
+): ExerciseType[] {
+  if (examType === "unit-15m") {
+    if (grade <= 2) {
+      return [
+        "missing-letter",
+        "unscramble-letters",
+        "look-tick-cross",
+        "mcq",
+        "speech-bubble",
+        "picture-word-match",
+      ];
+    }
+    return [
+      "mcq",
+      "speech-bubble",
+      "reorder-words",
+      "reading-tf",
+      "dialogue-complete",
+      "picture-word-match",
+    ];
+  }
+
+  if (examType === "review-outline") {
+    if (grade <= 2) {
+      return [
+        "unit-theory",
+        "missing-letter",
+        "unscramble-letters",
+        "look-write-word",
+        "look-tick-cross",
+        "picture-word-match",
+        "mcq",
+      ];
+    }
+    return [
+      "unit-theory",
+      "look-write-word",
+      "odd-one-out",
+      "word-categorize",
+      "mcq",
+      "dialogue-complete",
+      "reading-cloze",
+      "reorder-words",
+      "translate-vi-en",
+    ];
+  }
+
+  if (grade <= 2) {
+    return [
+      "listen-number",
+      "listen-tick-cross",
+      "missing-letter",
+      "unscramble-letters",
+      "look-tick-cross",
+      "mcq",
+      "speaking-cues",
+    ];
+  }
+
+  return [
+    "listen-number",
+    "listen-tick-cross",
+    "listen-write",
+    "missing-letter",
+    "mcq",
+    "look-tick-cross",
+    "reading-mcq",
+    "reading-tf",
+    "reorder-words",
+    "speaking-cues",
+  ];
+}
+
+export function getRecommendedTheme(
+  examType: ExamType,
+  grade: GradeLevel
+): ExamThemeId {
+  if (examType === "unit-15m") return "vibrant-cards";
+  if (examType === "review-outline")
+    return grade <= 3 ? "pastel-frame" : "navy-academic";
+  return "periodic-peach";
+}

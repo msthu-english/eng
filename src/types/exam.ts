@@ -1,0 +1,257 @@
+export type BookSeriesId =
+  | "global-success"
+  | "smart-start"
+  | "family-and-friends"
+  | "custom";
+
+export type GradeLevel = 1 | 2 | 3 | 4 | 5;
+
+export type Semester = 1 | 2;
+
+export type ExamType =
+  | "unit-15m"
+  | "midterm"
+  | "final"
+  | "review-outline";
+
+export type ExamThemeId =
+  | "vibrant-cards"
+  | "pastel-frame"
+  | "periodic-peach"
+  | "navy-academic";
+
+export type CognitiveLevel = "nhan-biet" | "thong-hieu" | "van-dung";
+
+export type VocabCategory =
+  | "greetings"
+  | "numbers"
+  | "colours"
+  | "school_things"
+  | "family"
+  | "body_parts"
+  | "animals"
+  | "food_drink"
+  | "toys"
+  | "clothes"
+  | "hobbies_sports"
+  | "places"
+  | "rooms_house"
+  | "weather"
+  | "jobs"
+  | "transport"
+  | "daily_routines"
+  | "time_days"
+  | "countries"
+  | "health"
+  | "festivals"
+  | "actions"
+  | "adjectives"
+  | "nature"
+  | "phonics";
+
+export interface CharacterProfile {
+  name: string;
+  gender: "boy" | "girl" | "adult_female" | "adult_male";
+  visualDesc: string;
+}
+
+export interface VocabItem {
+  word: string;
+  meaningVi: string;
+  category: VocabCategory;
+  phonics?: string;
+  visualKey: string;
+  imagePrompt?: string;
+}
+
+export interface SentencePattern {
+  pattern: string;
+  usageVi: string;
+  question: string;
+  answer: string;
+  exampleVi: string;
+  visualKey?: string;
+}
+
+export interface CurriculumUnit {
+  id: string;
+  bookId: BookSeriesId;
+  grade: GradeLevel;
+  semester: Semester;
+  unitNumber: number;
+  title: string;
+  topicVi: string;
+  phonicsFocus?: string[];
+  vocabulary: VocabItem[];
+  patterns: SentencePattern[];
+}
+
+export interface BookSeriesMeta {
+  id: BookSeriesId;
+  name: string;
+  shortName: string;
+  publisher: string;
+  regionNote: string;
+  characters: CharacterProfile[];
+}
+
+export type ExerciseType =
+  | "unit-theory"
+  | "listen-number"
+  | "listen-tick-cross"
+  | "listen-write"
+  | "missing-letter"
+  | "unscramble-letters"
+  | "look-write-word"
+  | "odd-one-out"
+  | "word-categorize"
+  | "picture-word-match"
+  | "mcq"
+  | "speech-bubble"
+  | "look-tick-cross"
+  | "dialogue-complete"
+  | "reading-cloze"
+  | "reading-tf"
+  | "reading-mcq"
+  | "reorder-words"
+  | "error-correction"
+  | "translate-vi-en"
+  | "speaking-cues";
+
+export type SkillPart = "THEORY" | "LISTENING" | "READING_WRITING" | "SPEAKING";
+
+export interface SpeechBubbleVisual {
+  speakerLeft: string;
+  speakerRight?: string;
+  bubbleLeft?: string;
+  bubbleRight?: string;
+  blankSide?: "left" | "right";
+}
+
+export interface QuestionItem {
+  id: string;
+  number: number;
+  prompt: string;
+  subPrompt?: string;
+  options?: string[]; // e.g., ["Hello", "Goodbye", "Fine"]
+  matchRight?: string; // for 2-column matching
+  visualKey?: string; // lookup key in SVG clipart / ComfyUI cache bank
+  imageUrl?: string; // resolved custom or ComfyUI generated PNG URL
+  imagePrompt?: string; // prompt for ComfyUI regeneration
+  speechBubble?: SpeechBubbleVisual;
+  listeningScriptLine?: string;
+  speakerVoice?: "narrator" | "boy" | "girl" | "woman" | "man";
+  answer: string;
+  explanation?: string;
+  level?: CognitiveLevel;
+  isExample?: boolean;
+}
+
+export interface CategorizeColumn {
+  title: string;
+  category: VocabCategory;
+  expectedWords: string[];
+}
+
+export interface TheoryRowVocab {
+  stt: number;
+  word: string;
+  phonics?: string;
+  meaningVi: string;
+  visualKey?: string;
+}
+
+export interface TheoryRowPattern {
+  pattern: string;
+  usageVi: string;
+  exampleEn: string;
+  exampleVi: string;
+}
+
+export interface ExamExercise {
+  id: string;
+  part: SkillPart;
+  exerciseNumber: number;
+  type: ExerciseType;
+  badgeColor: string; // e.g. "#ef4444", "#16a34a", "#f97316", "#8b5cf6", "#2563eb", "#0d9488"
+  title: string; // e.g. "Choose the correct answer."
+  instruction: string; // e.g. "(Circle A, B or C.)"
+  pointsPerItem: number;
+  wordBank?: string[];
+  readingPassage?: string;
+  dialogueSpeakerA?: string;
+  dialogueSpeakerB?: string;
+  categorizeColumns?: CategorizeColumn[];
+  theoryUnitTitle?: string;
+  theoryVocab?: TheoryRowVocab[];
+  theoryPatterns?: TheoryRowPattern[];
+  listeningFullScript?: string;
+  listeningAudioUrl?: string;
+  items: QuestionItem[];
+}
+
+export interface ExamBranding {
+  authorCredit: string; // Defaults to "Ms Thư - English"
+  schoolName: string;
+  examTitle: string;
+  examSubtitle: string;
+  variantLabel: string; // e.g., "Test 1", "Test 2", "Mã đề 01"
+  durationMinutes: number;
+  totalScore: number;
+  semesterLabel: string;
+  academicYear: string;
+  showCornerCredit: boolean;
+  showScoreBox: boolean;
+  showExampleRow: boolean;
+  audioQrUrl?: string;
+}
+
+export interface GeneratedExam {
+  id: string;
+  ownerId?: string;
+  createdAt: string;
+  updatedAt: string;
+  bookId: BookSeriesId;
+  bookName: string;
+  grade: GradeLevel;
+  semester: Semester;
+  unitIds: string[];
+  examType: ExamType;
+  theme: ExamThemeId;
+  branding: ExamBranding;
+  exercises: ExamExercise[];
+}
+
+export type UserRole = "ADMIN" | "TEACHER" | "TRIAL";
+
+export interface AppUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  planName: string;
+  monthlyQuota: number;
+  usedThisMonth: number;
+  defaultAuthorCredit: string;
+  defaultSchoolName: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface SystemSettings {
+  llmProvider: "builtin" | "gemini" | "openai-compatible";
+  llmBaseUrl: string;
+  llmApiKey: string;
+  llmModel: string;
+  comfyEnabled: boolean;
+  comfyUrl: string;
+  comfyModelMode: "qimg" | "flux";
+  voiceStudioEnabled: boolean;
+  voiceStudioUrl: string;
+  voiceStudioModel: string;
+  voiceStudioVoiceNarrator: string;
+  voiceStudioVoiceBoy: string;
+  voiceStudioVoiceGirl: string;
+  edgeTtsFallback: boolean;
+  defaultBrandingCredit: string;
+}

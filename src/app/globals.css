@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+:root {
+  --a4-width: 210mm;
+  --a4-min-height: 297mm;
+}
+
+body {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-family: "Segoe UI", "Nunito", system-ui, -apple-system, sans-serif;
+}
+
+.font-academic {
+  font-family: Georgia, "Times New Roman", Times, serif;
+}
+
+.a4-page {
+  width: 210mm;
+  min-height: 297mm;
+  background: #ffffff;
+  margin: 0 auto;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.avoid-break {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  .a4-page {
+    width: 100% !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+  }
+
+  .page-break-before {
+    break-before: page;
+    page-break-before: always;
+  }
+}

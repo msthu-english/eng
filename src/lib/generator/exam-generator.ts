@@ -1,0 +1,1519 @@
+import {
+  clientGetCachedAsset,
+  clientGetSettings,
+  clientQueryBankQuestions,
+} from "@/lib/client/saas-store";
+import {
+  EXERCISE_CATALOG,
+  getPresetExercises,
+  getRecommendedTheme,
+} from "@/lib/generator/presets";
+import type {
+  BookSeriesMeta,
+  CategorizeColumn,
+  CurriculumUnit,
+  ExamBranding,
+  ExamExercise,
+  ExamThemeId,
+  ExamType,
+  ExerciseType,
+  GeneratedExam,
+  GradeLevel,
+  QuestionItem,
+  Semester,
+  SentencePattern,
+  VocabCategory,
+  VocabItem,
+} from "@/types/exam";
+
+const BADGE_PALETTE = [
+  "#ef4444", // Red (Ex 1)
+  "#16a34a", // Green (Ex 2)
+  "#f97316", // Orange (Ex 3)
+  "#8b5cf6", // Purple (Ex 4)
+  "#2563eb", // Blue (Ex 5)
+  "#0d9488", // Teal (Ex 6)
+  "#db2777", // Pink
+  "#d97706", // Amber
+];
+
+const CATEGORY_LABELS: Record<VocabCategory, string> = {
+  greetings: "Greetings",
+  numbers: "Numbers",
+  colours: "Colours",
+  school_things: "School things",
+  family: "Family",
+  body_parts: "Body parts",
+  animals: "Animals",
+  food_drink: "Food & Drinks",
+  toys: "Toys",
+  clothes: "Clothes",
+  hobbies_sports: "Hobbies & Sports",
+  places: "Places",
+  rooms_house: "Rooms & House",
+  weather: "Weather",
+  jobs: "Jobs",
+  transport: "Transport",
+  daily_routines: "Daily routines",
+  time_days: "Time & Days",
+  countries: "Countries",
+  health: "Health",
+  festivals: "Festivals",
+  actions: "Actions",
+  adjectives: "Adjectives",
+  nature: "Nature",
+  phonics: "Words",
+};
+
+export { EXERCISE_CATALOG, getPresetExercises, getRecommendedTheme };
+
+function createRng(seedNum: number) {
+  let s = seedNum >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function parseCustomTopicToUnit(input: {
+  grade: GradeLevel;
+  semester: Semester;
+  title: string;
+  rawVocabLines: string;
+  rawPatternLines: string;
+}): CurriculumUnit {
+  const vocabLines = input.rawVocabLines
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const vocabulary: VocabItem[] = vocabLines.map((line, idx) => {
+    const parts = line.split(/[:\-–=]/).map((s) => s.trim());
+    const word = parts[0] || `word_${idx + 1}`;
+    const meaningVi = parts[1] || "từ vựng chủ đề";
+    const cleanKey = word.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    return {
+      word,
+      meaningVi,
+      category: idx % 2 === 0 ? "school_things" : "hobbies_sports",
+      visualKey: cleanKey,
+      imagePrompt: `Cute flat vector children textbook clipart of ${word}, white background, no text`,
+    };
+  });
+
+  if (vocabulary.length < 5) {
+    const defaults: [string, string, VocabCategory][] = [
+      ["hello", "xin chào", "greetings"],
+      ["book", "quyển sách", "school_things"],
+      ["pencil", "bút chì", "school_things"],
+      ["ruler", "thước kẻ", "school_things"],
+      ["badminton", "cầu lông", "hobbies_sports"],
+      ["football", "bóng đá", "hobbies_sports"],
+    ];
+    for (const [w, m, cat] of defaults) {
+      if (!vocabulary.some((v) => v.word.toLowerCase() === w)) {
+        vocabulary.push({
+          word: w,
+          meaningVi: m,
+          category: cat,
+          visualKey: w,
+          imagePrompt: `Cute flat vector clipart of ${w}, pure white background`,
+        });
+      }
+    }
+  }
+
+  const patLines = input.rawPatternLines
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const patterns: SentencePattern[] = patLines.map((line) => {
+    const [enPart, viPart] = line.split("|").map((s) => s.trim());
+    const [q, a] = (enPart || "What is this? - It is a book.").split(/\s+-\s+/);
+    return {
+      pattern: enPart || "What is this? - It is a ___.",
+      usageVi: "Mẫu câu trọng tâm",
+      question: q || "What is this?",
+      answer: a || "It is a book.",
+      exampleVi: viPart || "Đây là cái gì? - Đây là một quyển sách.",
+    };
+  });
+
+  if (patterns.length < 2) {
+    patterns.push(
+      {
+        pattern: "What's this? - It's a ___.",
+        usageVi: "Hỏi và trả lời tên đồ vật",
+        question: "What's this?",
+        answer: `It's a ${vocabulary[0].word}.`,
+        exampleVi: `Đây là cái gì? - Đó là ${vocabulary[0].meaningVi}.`,
+      },
+      {
+        pattern: "Do you like ___? - Yes, I do.",
+        usageVi: "Hỏi sở thích",
+        question: `Do you like ${vocabulary[1].word}?`,
+        answer: "Yes, I do.",
+        exampleVi: `Bạn có thích ${vocabulary[1].meaningVi} không? - Có, mình thích.`,
+      }
+    );
+  }
+
+  return {
+    id: "custom-u1",
+    bookId: "custom",
+    grade: input.grade,
+    semester: input.semester,
+    unitNumber: 1,
+    title: input.title || "Custom Topic Review",
+    topicVi: "Chủ đề tùy chỉnh của giáo viên",
+    vocabulary,
+    patterns,
+  };
+}
+
+export interface GenerateExamOptions {
+  bookMeta: BookSeriesMeta;
+  grade: GradeLevel;
+  semester: Semester;
+  units: CurriculumUnit[];
+  examType: ExamType;
+  theme?: ExamThemeId;
+  exerciseTypes?: ExerciseType[];
+  variantIndex?: number; // 1, 2, 3...
+  brandingOverrides?: Partial<ExamBranding>;
+  useAiEnhancement?: boolean;
+}
+
+export async function generateExamVariant(
+  opts: GenerateExamOptions
+): Promise<GeneratedExam> {
+  const variantIdx = opts.variantIndex || 1;
+  const seedBase =
+    Date.now() % 100000 + variantIdx * 7919 + opts.grade * 131 + opts.units.length * 37;
+  const rng = createRng(seedBase);
+
+  const settings = clientGetSettings();
+  const theme = opts.theme || getRecommendedTheme(opts.examType, opts.grade);
+  const chosenExercises =
+    opts.exerciseTypes && opts.exerciseTypes.length > 0
+      ? opts.exerciseTypes
+      : getPresetExercises(opts.grade, opts.examType);
+
+  const allVocabRaw = opts.units.flatMap((u) => u.vocabulary);
+  // Deduplicate by lowercase word
+  const vocabMap = new Map<string, VocabItem>();
+  for (const v of allVocabRaw) {
+    if (!vocabMap.has(v.word.toLowerCase())) {
+      vocabMap.set(v.word.toLowerCase(), v);
+    }
+  }
+  const poolVocab = shuffleWithRng(Array.from(vocabMap.values()), rng);
+  const poolPatterns = shuffleWithRng(
+    opts.units.flatMap((u) => u.patterns),
+    rng
+  );
+
+  const chars = opts.bookMeta.characters.length
+    ? opts.bookMeta.characters
+    : [
+        { name: "Nam", gender: "boy" as const, visualDesc: "Vietnamese boy student" },
+        { name: "Mai", gender: "girl" as const, visualDesc: "Vietnamese girl student" },
+        { name: "Ben", gender: "boy" as const, visualDesc: "Boy student" },
+        { name: "Lucy", gender: "girl" as const, visualDesc: "Girl student" },
+      ];
+
+  const unitLabel =
+    opts.units.length === 1
+      ? opts.units[0].title.toUpperCase()
+      : `UNITS ${opts.units[0].unitNumber}–${opts.units[opts.units.length - 1].unitNumber}`;
+
+  const defaultTitle =
+    opts.examType === "unit-15m"
+      ? "ENGLISH 15-MINUTE TEST"
+      : opts.examType === "midterm"
+      ? `MID-SEMESTER ${opts.semester} TEST`
+      : opts.examType === "final"
+      ? `END-OF-SEMESTER ${opts.semester} TEST`
+      : `SEMESTER ${opts.semester} REVIEW WORKSHEET`;
+
+  const defaultDuration =
+    opts.examType === "unit-15m" ? 15 : opts.examType === "review-outline" ? 45 : 35;
+
+  const defaultTotalScore = opts.examType === "unit-15m" ? 20 : 10;
+
+  const branding: ExamBranding = {
+    authorCredit:
+      opts.brandingOverrides?.authorCredit ||
+      settings.defaultBrandingCredit ||
+      "Ms Thư - English",
+    schoolName: opts.brandingOverrides?.schoolName ?? "",
+    examTitle: opts.brandingOverrides?.examTitle || defaultTitle,
+    examSubtitle:
+      opts.brandingOverrides?.examSubtitle ||
+      `${unitLabel} • Grade ${opts.grade} (${opts.bookMeta.shortName})`,
+    variantLabel: opts.brandingOverrides?.variantLabel || `Test ${variantIdx}`,
+    durationMinutes: opts.brandingOverrides?.durationMinutes || defaultDuration,
+    totalScore: opts.brandingOverrides?.totalScore || defaultTotalScore,
+    semesterLabel: `Semester ${opts.semester}`,
+    academicYear: opts.brandingOverrides?.academicYear || "2026 – 2027",
+    showCornerCredit: opts.brandingOverrides?.showCornerCredit ?? true,
+    showScoreBox: opts.brandingOverrides?.showScoreBox ?? true,
+    showExampleRow:
+      opts.brandingOverrides?.showExampleRow ?? (theme === "navy-academic"),
+    audioQrUrl: opts.brandingOverrides?.audioQrUrl || "",
+  };
+
+  const exercises: ExamExercise[] = [];
+  let exNum = 1;
+
+  for (const exType of chosenExercises) {
+    const color = BADGE_PALETTE[(exNum - 1) % BADGE_PALETTE.length];
+    const built = buildSingleExercise({
+      exNum,
+      exType,
+      color,
+      grade: opts.grade,
+      bookId: opts.bookMeta.id,
+      units: opts.units,
+      poolVocab: shuffleWithRng(poolVocab, rng),
+      poolPatterns: shuffleWithRng(poolPatterns, rng),
+      chars,
+      rng,
+    });
+    if (built) {
+      // Attach any cached ComfyUI PNG assets automatically!
+      for (const item of built.items) {
+        if (item.visualKey && !item.imageUrl) {
+          const cached = clientGetCachedAsset(item.visualKey);
+          if (cached) item.imageUrl = cached;
+        }
+      }
+      exercises.push(built);
+      exNum++;
+    }
+  }
+
+  // Optional LLM contextual polish for Reading / Dialogue when configured
+  if (
+    opts.useAiEnhancement !== false &&
+    settings.llmProvider !== "builtin" &&
+    settings.llmApiKey.trim().length > 8
+  ) {
+    await tryEnhanceReadingWithLlm(exercises, opts.grade, poolVocab, poolPatterns, chars, settings);
+  }
+
+  const now = new Date().toISOString();
+  const randId = Math.random().toString(36).slice(2, 10);
+  return {
+    id: `exam-${randId}`,
+    createdAt: now,
+    updatedAt: now,
+    bookId: opts.bookMeta.id,
+    bookName: opts.bookMeta.shortName,
+    grade: opts.grade,
+    semester: opts.semester,
+    unitIds: opts.units.map((u) => u.id),
+    examType: opts.examType,
+    theme,
+    branding,
+    exercises,
+  };
+}
+
+function pickCycle<T>(arr: T[], count: number): T[] {
+  if (arr.length === 0) return [];
+  const res: T[] = [];
+  for (let i = 0; i < count; i++) {
+    res.push(arr[i % arr.length]);
+  }
+  return res;
+}
+
+function buildSingleExercise(ctx: {
+  exNum: number;
+  exType: ExerciseType;
+  color: string;
+  grade: GradeLevel;
+  bookId: BookSeriesMeta["id"];
+  units: CurriculumUnit[];
+  poolVocab: VocabItem[];
+  poolPatterns: SentencePattern[];
+  chars: BookSeriesMeta["characters"];
+  rng: () => number;
+}): ExamExercise | null {
+  const { exNum, exType, color, grade, bookId, units, poolVocab, poolPatterns, chars, rng } = ctx;
+  const uid = () => `q-${exNum}-${Math.random().toString(36).slice(2, 7)}`;
+
+  switch (exType) {
+    case "unit-theory": {
+      const theoryVocab = poolVocab.slice(0, Math.min(16, poolVocab.length)).map((v, idx) => ({
+        stt: idx + 1,
+        word: v.word,
+        phonics: v.phonics,
+        meaningVi: v.meaningVi,
+        visualKey: v.visualKey,
+      }));
+      const theoryPatterns = poolPatterns.slice(0, Math.min(8, poolPatterns.length)).map((p) => ({
+        pattern: p.pattern,
+        usageVi: p.usageVi,
+        exampleEn: `${p.question} — ${p.answer}`,
+        exampleVi: p.exampleVi,
+      }));
+      return {
+        id: `ex-${exNum}`,
+        part: "THEORY",
+        exerciseNumber: exNum,
+        type: "unit-theory",
+        badgeColor: color,
+        title: "Vocabulary & Sentence Patterns Summary",
+        instruction: "(Bảng tổng hợp Từ vựng & Mẫu câu trọng tâm)",
+        pointsPerItem: 0,
+        theoryUnitTitle: units.map((u) => u.title).join(" • "),
+        theoryVocab,
+        theoryPatterns,
+        items: [],
+      };
+    }
+
+    case "listen-number": {
+      const chosen = pickCycle(poolVocab, 5);
+      const letters = ["a", "b", "c", "d", "e"];
+      const spokenOrder = shuffleWithRng([0, 1, 2, 3, 4], rng);
+      const orderForCard = new Array<number>(5);
+      spokenOrder.forEach((cardIdx, pos) => {
+        orderForCard[cardIdx] = pos + 1;
+      });
+
+      const scriptLines: string[] = [];
+      const items: QuestionItem[] = chosen.map((v, idx) => {
+        const numHeard = orderForCard[idx];
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: `${letters[idx]}.`,
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          answer: String(numHeard),
+          level: "nhan-biet",
+        };
+      });
+
+      spokenOrder.forEach((cardIdx, spokenPos) => {
+        const v = chosen[cardIdx];
+        const char = chars[spokenPos % chars.length];
+        const line =
+          grade <= 2
+            ? `Look! It's ${withArticle(v.word)}. ${capitalize(v.word)}.`
+            : `Hi, I'm ${char.name}. Look at this! ${makeSimpleSentenceForVocab(v, grade)}.`;
+        scriptLines.push(`${spokenPos + 1}. ${line}`);
+        items[cardIdx].listeningScriptLine = line;
+        items[cardIdx].speakerVoice = char.gender === "girl" ? "girl" : "boy";
+      });
+
+      // Keep spoken sequence for audio worker cleanly via listeningFullScript and ordered lines
+      return {
+        id: `ex-${exNum}`,
+        part: "LISTENING",
+        exerciseNumber: exNum,
+        type: "listen-number",
+        badgeColor: color,
+        title: "Listen and number.",
+        instruction: "(Listen and write numbers 1–5 in the boxes.)",
+        pointsPerItem: 0.5,
+        listeningFullScript: scriptLines.join("\n"),
+        items: items.map((it, idx) => ({
+          ...it,
+          listeningScriptLine: scriptLines[idx]?.replace(/^\d+\.\s*/, ""),
+        })),
+      };
+    }
+
+    case "listen-tick-cross": {
+      const chosen = pickCycle(poolVocab, 5);
+      const scriptLines: string[] = [];
+      const items: QuestionItem[] = chosen.map((v, idx) => {
+        const isMatch = idx % 2 === 0 || rng() > 0.45;
+        const alt =
+          poolVocab.find((other) => other.word !== v.word && other.category === v.category) ||
+          poolVocab[(idx + 2) % poolVocab.length] ||
+          v;
+        const spokenVocab = isMatch ? v : alt;
+        const line =
+          grade <= 2
+            ? `It is ${withArticle(spokenVocab.word)}.`
+            : makeSimpleSentenceForVocab(spokenVocab, grade);
+        scriptLines.push(`${idx + 1}. ${line}`);
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: `${idx + 1}.`,
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          listeningScriptLine: line,
+          speakerVoice: idx % 2 === 0 ? "girl" : "boy",
+          answer: isMatch ? "✓" : "✗",
+          explanation: isMatch
+            ? `Audio nói "${spokenVocab.word}" khớp với tranh.`
+            : `Audio nói "${spokenVocab.word}", khác với tranh "${v.word}".`,
+          level: "nhan-biet",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "LISTENING",
+        exerciseNumber: exNum,
+        type: "listen-tick-cross",
+        badgeColor: color,
+        title: "Listen and tick (✓) or cross (✗).",
+        instruction: "(Put a tick ✓ or a cross ✗ in the box.)",
+        pointsPerItem: 0.5,
+        listeningFullScript: scriptLines.join("\n"),
+        items,
+      };
+    }
+
+    case "listen-write": {
+      const chosen = pickCycle(poolVocab, 5);
+      const scriptLines: string[] = [];
+      const items: QuestionItem[] = chosen.map((v, idx) => {
+        const fullSentence = makeSimpleSentenceForVocab(v, grade);
+        const blanked = replaceWordIgnoreCase(fullSentence, v.word, "______________");
+        scriptLines.push(`${idx + 1}. ${fullSentence}`);
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: blanked.includes("____") ? blanked : `I can see ${withArticle("__________")}.`,
+          listeningScriptLine: blanked.includes("____")
+            ? fullSentence
+            : `I can see ${withArticle(v.word)}.`,
+          speakerVoice: idx % 2 === 0 ? "woman" : "boy",
+          answer: v.word,
+          level: "thong-hieu",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "LISTENING",
+        exerciseNumber: exNum,
+        type: "listen-write",
+        badgeColor: color,
+        title: "Listen and write the missing word.",
+        instruction: "(Listen carefully and fill in each blank with ONE word/phrase.)",
+        pointsPerItem: 0.5,
+        listeningFullScript: scriptLines.join("\n"),
+        items,
+      };
+    }
+
+    case "missing-letter": {
+      const singleWords = poolVocab.filter((v) => v.word.length >= 3);
+      const chosen = pickCycle(singleWords.length ? singleWords : poolVocab, 5);
+      const items: QuestionItem[] = chosen.map((v, idx) => {
+        const { masked, missing } = maskOneLetter(v.word, grade <= 2 ? 0 : undefined);
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: masked,
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          answer: `${v.word} (${missing})`,
+          level: "nhan-biet",
+        };
+      });
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "missing-letter",
+        badgeColor: color,
+        title: "Look and write the missing letter.",
+        instruction: "(Look at the pictures and complete the words.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "unscramble-letters": {
+      const compactWords = poolVocab.filter((v) => !v.word.includes(" ") && v.word.length >= 3);
+      const chosen = pickCycle(compactWords.length >= 4 ? compactWords : poolVocab, 5);
+      const items: QuestionItem[] = chosen.map((v, idx) => {
+        const clean = v.word.replace(/\s+/g, "");
+        let letters = shuffleWithRng(clean.split(""), rng);
+        if (letters.join("") === clean && clean.length > 1) {
+          letters = [letters[letters.length - 1], ...letters.slice(0, -1)];
+        }
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: letters.join(" / "),
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          answer: v.word,
+          level: "nhan-biet",
+        };
+      });
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "unscramble-letters",
+        badgeColor: color,
+        title: "Look and put the letters in order.",
+        instruction: "(Unscramble the letters to write the correct words.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "look-write-word": {
+      const chosen = pickCycle(poolVocab, 6);
+      const items: QuestionItem[] = chosen.map((v, idx) => ({
+        id: uid(),
+        number: idx + 1,
+        prompt: "____________________",
+        visualKey: v.visualKey,
+        imagePrompt: v.imagePrompt || v.word,
+        answer: v.word,
+        level: "nhan-biet",
+      }));
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "look-write-word",
+        badgeColor: color,
+        title: "Look at the pictures and write the words.",
+        instruction: "(Write the correct English word under each picture.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "odd-one-out": {
+      const byCat = new Map<VocabCategory, VocabItem[]>();
+      for (const v of poolVocab) {
+        const list = byCat.get(v.category) || [];
+        list.push(v);
+        byCat.set(v.category, list);
+      }
+      const richCats = Array.from(byCat.entries()).filter(([, arr]) => arr.length >= 3);
+      const allCats = Array.from(byCat.entries());
+
+      const items: QuestionItem[] = [];
+      for (let i = 0; i < 5; i++) {
+        if (richCats.length >= 1 && allCats.length >= 2) {
+          const [mainCat, mainList] = richCats[i % richCats.length];
+          const threeSame = pickCycle(shuffleWithRng(mainList, rng), 3);
+          const otherPool = poolVocab.filter((v) => v.category !== mainCat);
+          const oddItem = otherPool[i % Math.max(1, otherPool.length)] || poolVocab[0];
+          const options = shuffleWithRng(
+            [...threeSame.map((x) => x.word), oddItem.word],
+            rng
+          );
+          const letterIdx = options.indexOf(oddItem.word);
+          const letter = ["A", "B", "C", "D"][Math.max(0, letterIdx)];
+          items.push({
+            id: uid(),
+            number: i + 1,
+            prompt: `Choose the odd one out:`,
+            options,
+            answer: `${letter}. ${oddItem.word}`,
+            explanation: `Ba từ còn lại thuộc nhóm ${CATEGORY_LABELS[mainCat]}.`,
+            level: "thong-hieu",
+          });
+        } else {
+          // Safe fallback groups
+          const fallbackRows: [string[], string][] = [
+            [["red", "blue", "pen", "yellow"], "pen"],
+            [["book", "ruler", "eraser", "cat"], "cat"],
+            [["one", "three", "hello", "five"], "hello"],
+            [["mother", "father", "sister", "apple"], "apple"],
+            [["football", "badminton", "swimming", "desk"], "desk"],
+          ];
+          const [opts, ans] = fallbackRows[i % fallbackRows.length];
+          const letter = ["A", "B", "C", "D"][opts.indexOf(ans)];
+          items.push({
+            id: uid(),
+            number: i + 1,
+            prompt: "Choose the odd one out:",
+            options: opts,
+            answer: `${letter}. ${ans}`,
+            level: "thong-hieu",
+          });
+        }
+      }
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "odd-one-out",
+        badgeColor: color,
+        title: "Circle the odd one out.",
+        instruction: "(Circle A, B, C or D that is different from the others.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "word-categorize": {
+      const byCat = new Map<VocabCategory, VocabItem[]>();
+      for (const v of poolVocab) {
+        const list = byCat.get(v.category) || [];
+        list.push(v);
+        byCat.set(v.category, list);
+      }
+      const sortedCats = Array.from(byCat.entries())
+        .filter(([, arr]) => arr.length >= 2)
+        .slice(0, 3);
+
+      const columns: CategorizeColumn[] =
+        sortedCats.length >= 2
+          ? sortedCats.map(([cat, list]) => ({
+              title: CATEGORY_LABELS[cat],
+              category: cat,
+              expectedWords: list.slice(0, 3).map((x) => x.word),
+            }))
+          : [
+              {
+                title: "Group A",
+                category: "school_things",
+                expectedWords: poolVocab.slice(0, 3).map((v) => v.word),
+              },
+              {
+                title: "Group B",
+                category: "hobbies_sports",
+                expectedWords: poolVocab.slice(3, 6).map((v) => v.word),
+              },
+            ];
+
+      const wordBank = shuffleWithRng(
+        columns.flatMap((c) => c.expectedWords),
+        rng
+      );
+
+      const items: QuestionItem[] = columns.map((col, idx) => ({
+        id: uid(),
+        number: idx + 1,
+        prompt: col.title,
+        answer: col.expectedWords.join(", "),
+        level: "thong-hieu",
+      }));
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "word-categorize",
+        badgeColor: color,
+        title: "Write the words in the correct groups.",
+        instruction: "(Use the words from the box to complete the table.)",
+        pointsPerItem: 1,
+        wordBank,
+        categorizeColumns: columns,
+        items,
+      };
+    }
+
+    case "picture-word-match": {
+      const count = 5;
+      if (grade <= 2 || poolPatterns.length < 3) {
+        const chosen = pickCycle(poolVocab, count);
+        const shuffledMeanings = shuffleWithRng(
+          chosen.map((v, idx) => ({ word: v.word, meaning: v.meaningVi, origIdx: idx })),
+          rng
+        );
+        const letters = ["A", "B", "C", "D", "E", "F"];
+        const items: QuestionItem[] = chosen.map((v, idx) => {
+          const rightPos = shuffledMeanings.findIndex((m) => m.origIdx === idx);
+          return {
+            id: uid(),
+            number: idx + 1,
+            prompt: v.word,
+            visualKey: v.visualKey,
+            matchRight: `${letters[idx]}. ${shuffledMeanings[idx].meaning}`,
+            answer: `${idx + 1} - ${letters[rightPos]}`,
+            level: "nhan-biet",
+          };
+        });
+        return {
+          id: `ex-${exNum}`,
+          part: "READING_WRITING",
+          exerciseNumber: exNum,
+          type: "picture-word-match",
+          badgeColor: color,
+          title: "Look, read and match.",
+          instruction: "(Match the words on the left with their meanings on the right.)",
+          pointsPerItem: 0.5,
+          items,
+        };
+      }
+
+      const pats = pickCycle(poolPatterns, count);
+      const shuffledAnswers = shuffleWithRng(
+        pats.map((p, idx) => ({ answerText: p.answer, origIdx: idx })),
+        rng
+      );
+      const letters = ["A", "B", "C", "D", "E"];
+      const items: QuestionItem[] = pats.map((p, idx) => {
+        const rightPos = shuffledAnswers.findIndex((a) => a.origIdx === idx);
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: p.question,
+          matchRight: `${letters[idx]}. ${shuffledAnswers[idx].answerText}`,
+          answer: `${idx + 1} - ${letters[rightPos]}`,
+          level: "thong-hieu",
+        };
+      });
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "picture-word-match",
+        badgeColor: color,
+        title: "Read and match.",
+        instruction: "(Match the questions in Column A with the answers in Column B.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "mcq": {
+      const bankItems = clientQueryBankQuestions({
+        bookId,
+        grade,
+        exerciseType: "mcq",
+        limit: 3,
+      });
+      const total = grade <= 3 ? 6 : 5;
+      const optionCount = grade <= 3 ? 3 : 4;
+      const items: QuestionItem[] = [];
+
+      for (const b of bankItems.slice(0, 2)) {
+        items.push({
+          ...b.item,
+          id: uid(),
+          number: items.length + 1,
+        });
+      }
+
+      let cursor = 0;
+      while (items.length < total) {
+        const num = items.length + 1;
+        if (cursor % 2 === 0 && poolPatterns.length > 0) {
+          const pat = poolPatterns[cursor % poolPatterns.length];
+          const words = pat.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
+          const targetWord =
+            poolVocab.find((v) =>
+              pat.answer.toLowerCase().includes(v.word.toLowerCase())
+            )?.word || words[words.length - 1];
+          const stem = `— ${pat.question}\n— ${replaceWordIgnoreCase(
+            pat.answer,
+            targetWord,
+            "________"
+          )}`;
+          const distractors = poolVocab
+            .filter((v) => v.word.toLowerCase() !== targetWord.toLowerCase())
+            .slice(0, optionCount - 1)
+            .map((v) => v.word);
+          while (distractors.length < optionCount - 1) {
+            distractors.push(["fine", "hello", "book", "yes"][distractors.length]);
+          }
+          const options = shuffleWithRng([targetWord, ...distractors], rng);
+          const letter = ["A", "B", "C", "D"][options.indexOf(targetWord)];
+          items.push({
+            id: uid(),
+            number: num,
+            prompt: stem,
+            options,
+            answer: `${letter}. ${targetWord}`,
+            level: "thong-hieu",
+          });
+        } else {
+          const v = poolVocab[cursor % poolVocab.length];
+          const sentence = makeSimpleSentenceForVocab(v, grade);
+          const stem = replaceWordIgnoreCase(sentence, v.word, "________");
+          const distractors = poolVocab
+            .filter((other) => other.word.toLowerCase() !== v.word.toLowerCase())
+            .slice(0, optionCount - 1)
+            .map((other) => other.word);
+          const options = shuffleWithRng([v.word, ...distractors], rng);
+          const letter = ["A", "B", "C", "D"][options.indexOf(v.word)];
+          items.push({
+            id: uid(),
+            number: num,
+            prompt: stem.includes("____") ? stem : `Look! It is ${withArticle("________")}.`,
+            options,
+            answer: `${letter}. ${v.word}`,
+            level: "nhan-biet",
+          });
+        }
+        cursor++;
+      }
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "mcq",
+        badgeColor: color,
+        title: "Choose the correct answer.",
+        instruction:
+          optionCount === 3 ? "(Circle A, B or C.)" : "(Circle A, B, C or D.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "speech-bubble": {
+      const pats = pickCycle(poolPatterns, 5);
+      const items: QuestionItem[] = pats.map((p, idx) => {
+        const c1 = chars[(idx * 2) % chars.length];
+        const c2 = chars[(idx * 2 + 1) % chars.length];
+        const pronoun = c2.gender === "girl" || c2.gender === "adult_female" ? "She" : "He";
+        const askBlankOnRight = idx % 2 === 0;
+
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: askBlankOnRight
+            ? `${pronoun} says: ________________________`
+            : `${c1.gender === "girl" ? "She" : "He"} asks: ________________________`,
+          speechBubble: {
+            speakerLeft: c1.name,
+            speakerRight: c2.name,
+            bubbleLeft: p.question,
+            bubbleRight: p.answer,
+            blankSide: askBlankOnRight ? "right" : "left",
+          },
+          answer: askBlankOnRight ? p.answer : p.question,
+          level: "thong-hieu",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "speech-bubble",
+        badgeColor: color,
+        title: "Look and write.",
+        instruction: "(Look at the characters' speech bubbles and write the missing lines.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "look-tick-cross": {
+      const chosen = pickCycle(poolVocab, 5);
+      const items: QuestionItem[] = chosen.map((v, idx) => {
+        const isCorrect = idx % 2 === 0;
+        const other = poolVocab[(idx + 2) % poolVocab.length] || v;
+        const shownVocab = isCorrect ? v : other.word === v.word ? v : other;
+        const actualCorrect = shownVocab.word === v.word;
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: makeSimpleSentenceForVocab(shownVocab, grade),
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          answer: actualCorrect ? "✓" : "✗",
+          level: "nhan-biet",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "look-tick-cross",
+        badgeColor: color,
+        title: "Look, read and tick (✓) or cross (✗).",
+        instruction: "(Put a tick ✓ if the sentence matches the picture, or a cross ✗ if not.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "dialogue-complete": {
+      const cA = chars[0]?.name || "Nam";
+      const cB = chars[1]?.name || "Mai";
+      const pats = pickCycle(poolPatterns, 5);
+      const missingWords: string[] = [];
+      const items: QuestionItem[] = pats.map((p, idx) => {
+        const tokens = p.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
+        const target =
+          poolVocab.find((v) =>
+            p.answer.toLowerCase().includes(v.word.toLowerCase())
+          )?.word || tokens[tokens.length - 1];
+        missingWords.push(target);
+        const blankedAns = replaceWordIgnoreCase(p.answer, target, `(${idx + 1}) __________`);
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: `${cA}: ${p.question}`,
+          subPrompt: `${cB}: ${blankedAns}`,
+          answer: target,
+          level: "thong-hieu",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "dialogue-complete",
+        badgeColor: color,
+        title: "Complete the dialogue.",
+        instruction: "(Fill in the blanks using the words from the box.)",
+        pointsPerItem: 0.5,
+        dialogueSpeakerA: cA,
+        dialogueSpeakerB: cB,
+        wordBank: shuffleWithRng(missingWords, rng),
+        items,
+      };
+    }
+
+    case "reading-cloze": {
+      const mainChar = chars[0]?.name || "Mai";
+      const friendChar = chars[1]?.name || "Nam";
+      const chosen = pickCycle(poolVocab, 5);
+      const age = grade + 5;
+
+      const sentences = chosen.map((v, idx) => {
+        const full = makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade);
+        return replaceWordIgnoreCase(full, v.word, `(${idx + 1}) __________`);
+      });
+
+      const passage = `Hello! My name is ${mainChar}. I am ${age} years old and I am in Grade ${grade}. ${sentences.join(
+        " "
+      )} I love learning English with my friends!`;
+
+      const items: QuestionItem[] = chosen.map((v, idx) => ({
+        id: uid(),
+        number: idx + 1,
+        prompt: `Blank (${idx + 1})`,
+        answer: v.word,
+        level: "thong-hieu",
+      }));
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "reading-cloze",
+        badgeColor: color,
+        title: "Read and complete the passage.",
+        instruction: "(Use the words in the box to fill in blanks 1–5.)",
+        pointsPerItem: 0.5,
+        wordBank: shuffleWithRng(
+          chosen.map((v) => v.word),
+          rng
+        ),
+        readingPassage: passage,
+        items,
+      };
+    }
+
+    case "reading-tf": {
+      const mainChar = chars[0]?.name || "Mai";
+      const friendChar = chars[1]?.name || "Ben";
+      const age = grade + 5;
+      const chosen = pickCycle(poolVocab, 4);
+      const factSentences = chosen.map((v) =>
+        makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
+      );
+      const passage = `Hi! I'm ${mainChar}. I'm ${age} years old. ${factSentences.join(
+        " "
+      )} At school, ${friendChar} and I always study and play together.`;
+
+      const items: QuestionItem[] = [
+        {
+          id: uid(),
+          number: 1,
+          prompt: `${mainChar} is ${age} years old.`,
+          answer: "True",
+          level: "nhan-biet",
+        },
+        ...chosen.map((v, idx) => {
+          const isTrue = idx % 2 === 0;
+          const wrongVocab =
+            poolVocab.find((o) => o.word !== v.word) || v;
+          const usedVocab = isTrue ? v : wrongVocab;
+          const actualTrue = usedVocab.word === v.word;
+          return {
+            id: uid(),
+            number: idx + 2,
+            prompt: makeNarrativeSentenceForVocab(
+              usedVocab,
+              mainChar,
+              friendChar,
+              grade
+            ),
+            visualKey: v.visualKey,
+            answer: actualTrue ? "True" : "False",
+            level: "thong-hieu" as const,
+          };
+        }),
+      ];
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "reading-tf",
+        badgeColor: color,
+        title: "Read and tick or circle True or False.",
+        instruction: "(Read the text carefully and decide if each statement is True or False.)",
+        pointsPerItem: 0.5,
+        readingPassage: passage,
+        items,
+      };
+    }
+
+    case "reading-mcq": {
+      const mainChar = chars[1]?.name || "Nam";
+      const friendChar = chars[0]?.name || "Lucy";
+      const age = grade + 5;
+      const chosen = pickCycle(poolVocab, 4);
+      const sents = chosen.map((v) =>
+        makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
+      );
+      const passage = `My name is ${mainChar}. I am ${age} years old. ${sents.join(
+        " "
+      )} On Sundays, I have a great time with my friend ${friendChar}.`;
+
+      const items: QuestionItem[] = [
+        {
+          id: uid(),
+          number: 1,
+          prompt: `How old is ${mainChar}?`,
+          options: [`${age} years old`, `${age + 1} years old`, `${age - 1} years old`, "12 years old"],
+          answer: `A. ${age} years old`,
+          level: "nhan-biet",
+        },
+        ...chosen.slice(0, 3).map((v, idx) => {
+          const distractors = poolVocab
+            .filter((o) => o.word !== v.word)
+            .slice(idx, idx + 3)
+            .map((o) => o.word);
+          while (distractors.length < 3) distractors.push("notebook");
+          const opts = shuffleWithRng([v.word, ...distractors.slice(0, 3)], rng);
+          const letter = ["A", "B", "C", "D"][opts.indexOf(v.word)];
+          return {
+            id: uid(),
+            number: idx + 2,
+            prompt: `Which item/activity is mentioned in the passage?`,
+            options: opts,
+            answer: `${letter}. ${v.word}`,
+            level: "thong-hieu" as const,
+          };
+        }),
+        {
+          id: uid(),
+          number: 5,
+          prompt: `Who is ${mainChar}'s friend?`,
+          options: [friendChar, "Mr Brown", "Grandpa", "Tony"],
+          answer: `A. ${friendChar}`,
+          level: "nhan-biet",
+        },
+      ];
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "reading-mcq",
+        badgeColor: color,
+        title: "Read the passage and circle the correct answer.",
+        instruction: "(Read and circle A, B, C or D.)",
+        pointsPerItem: 0.5,
+        readingPassage: passage,
+        items,
+      };
+    }
+
+    case "reorder-words": {
+      const candidates: string[] = [];
+      for (const p of poolPatterns) {
+        if (p.answer.split(/\s+/).length >= 3) candidates.push(p.answer);
+        if (p.question.split(/\s+/).length >= 3) candidates.push(p.question);
+      }
+      for (const v of poolVocab.slice(0, 5)) {
+        candidates.push(makeSimpleSentenceForVocab(v, grade));
+      }
+
+      const uniqueSents = Array.from(new Set(candidates)).slice(0, 5);
+      const items: QuestionItem[] = uniqueSents.map((sent, idx) => {
+        const tokens = sent.trim().split(/\s+/);
+        let scrambled = shuffleWithRng(tokens, rng);
+        if (scrambled.join(" ") === tokens.join(" ") && tokens.length > 1) {
+          scrambled = [scrambled[scrambled.length - 1], ...scrambled.slice(0, -1)];
+        }
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: `${scrambled.join(" / ")} /`,
+          answer: sent,
+          level: "van-dung",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "reorder-words",
+        badgeColor: color,
+        title: "Reorder the words to make correct sentences.",
+        instruction: "(Put the words in the right order and write complete sentences.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "error-correction": {
+      const chosen = pickCycle(poolVocab, 5);
+      const templates: ((v: VocabItem, charName: string) => {
+        buggy: string;
+        fixed: string;
+        rule: string;
+      })[] = [
+        (v) => ({
+          buggy: `What [are] this? — It's ${withArticle(v.word)}.`,
+          fixed: `What is this? — It's ${withArticle(v.word)}.`,
+          rule: "Đổi 'are' → 'is' cho danh từ số ít 'this'.",
+        }),
+        (v) => ({
+          buggy: `I [likes] ${v.word} very much.`,
+          fixed: `I like ${v.word} very much.`,
+          rule: "Chủ ngữ 'I' đi với động từ nguyên mẫu 'like'.",
+        }),
+        (v, c) => ({
+          buggy: `${c} [have] ${withArticle(v.word)}.`,
+          fixed: `${c} has ${withArticle(v.word)}.`,
+          rule: "Chủ ngữ ngôi thứ 3 số ít đi với 'has'.",
+        }),
+        (v) => ({
+          buggy: `Do you [likes] ${v.word}?`,
+          fixed: `Do you like ${v.word}?`,
+          rule: "Sau trợ động từ 'Do' dùng động từ nguyên thể 'like'.",
+        }),
+        (v, c) => ({
+          buggy: `She [am] talking with ${c} about ${v.word}.`,
+          fixed: `She is talking with ${c} about ${v.word}.`,
+          rule: "Chủ ngữ 'She' đi với 'is'.",
+        }),
+      ];
+
+      const items: QuestionItem[] = chosen.map((v, idx) => {
+        const c = chars[idx % chars.length]?.name || "Nam";
+        const t = templates[idx % templates.length](v, c);
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: t.buggy,
+          answer: t.fixed,
+          explanation: t.rule,
+          level: "van-dung",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "error-correction",
+        badgeColor: color,
+        title: "Find the mistake and rewrite the correct sentence.",
+        instruction: "(Correct the bracketed/underlined mistake in each sentence.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "translate-vi-en": {
+      const pats = pickCycle(poolPatterns, 4);
+      const items: QuestionItem[] = [];
+      pats.forEach((p, idx) => {
+        const partsVi = p.exampleVi.split(/\s+-\s+/);
+        const viSentence = partsVi.length > 1 ? partsVi[1] : p.exampleVi;
+        const enSentence = partsVi.length > 1 ? p.answer : `${p.question} ${p.answer}`;
+        const matchedVocab =
+          poolVocab.find((v) =>
+            enSentence.toLowerCase().includes(v.word.toLowerCase())
+          ) || poolVocab[idx % poolVocab.length];
+
+        items.push({
+          id: uid(),
+          number: idx + 1,
+          prompt: viSentence,
+          visualKey: p.visualKey || matchedVocab?.visualKey,
+          imagePrompt: matchedVocab?.imagePrompt || matchedVocab?.word,
+          answer: enSentence,
+          level: "van-dung",
+        });
+      });
+
+      while (items.length < 6 && poolVocab.length > 0) {
+        const v = poolVocab[items.length % poolVocab.length];
+        items.push({
+          id: uid(),
+          number: items.length + 1,
+          prompt: `Đây là ${v.meaningVi}.`,
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          answer: `This is ${withArticle(v.word)}.`,
+          level: "van-dung",
+        });
+      }
+
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "translate-vi-en",
+        badgeColor: color,
+        title: "Translate into English.",
+        instruction: "(Look at the pictures and translate the Vietnamese sentences into English.)",
+        pointsPerItem: 0.5,
+        items,
+      };
+    }
+
+    case "speaking-cues": {
+      const totalCues = grade <= 2 ? 6 : 8;
+      const chosenVocab = pickCycle(poolVocab, totalCues);
+      const items: QuestionItem[] = chosenVocab.map((v, idx) => {
+        const pat = poolPatterns[idx % Math.max(1, poolPatterns.length)];
+        const usePat = idx % 2 === 0 && pat;
+        return {
+          id: uid(),
+          number: idx + 1,
+          prompt: usePat ? pat.question : `What is this / What can you see?`,
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          answer: usePat ? pat.answer : `It's ${withArticle(v.word)}.`,
+          level: "van-dung",
+        };
+      });
+
+      return {
+        id: `ex-${exNum}`,
+        part: "SPEAKING",
+        exerciseNumber: exNum,
+        type: "speaking-cues",
+        badgeColor: color,
+        title: `SPEAKING (${totalCues} questions) — The teacher asks, the student answers.`,
+        instruction: "(Point to each picture cue and ask the student.)",
+        pointsPerItem: 0.25,
+        items,
+      };
+    }
+
+    default:
+      return null;
+  }
+}
+
+function capitalize(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+function withArticle(word: string): string {
+  const clean = word.trim();
+  if (
+    /s$/i.test(clean) ||
+    /^(water|milk|rice|bread|juice|tea|swimming|football|badminton|music|english|red|blue|green|yellow|pink|orange|purple|black|white|hello|hi|goodbye|fine)$/i.test(
+      clean
+    ) ||
+    /^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly)\b/i.test(clean)
+  ) {
+    return clean;
+  }
+  return /^[aeiou]/i.test(clean) ? `an ${clean}` : `a ${clean}`;
+}
+
+function makeSimpleSentenceForVocab(v: VocabItem, grade: GradeLevel): string {
+  const w = v.word;
+  if (/^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly|draw|cook|skip)\b/i.test(w)) {
+    return grade <= 2 ? `I can ${w}.` : `I like to ${w} in my free time.`;
+  }
+  switch (v.category) {
+    case "greetings":
+      return `${capitalize(w)}, nice to meet you!`;
+    case "colours":
+      return `My favourite colour is ${w}.`;
+    case "numbers":
+      return `I can see ${w} stars.`;
+    case "hobbies_sports":
+      return /^(swimming|singing|dancing|drawing|reading|cooking|cycling|skipping)$/i.test(w)
+        ? `I like ${w}.`
+        : `I play ${w} with my friends.`;
+    case "jobs":
+      return `She wants to be ${withArticle(w)}.`;
+    case "weather":
+      return `It is ${w} today.`;
+    case "food_drink":
+      return `I would like some ${w}, please.`;
+    case "family":
+      return `This is my ${w}.`;
+    case "animals":
+      return `Look at ${withArticle(w)} at the zoo.`;
+    case "clothes":
+      return `I am wearing ${withArticle(w)}.`;
+    default:
+      return grade <= 2 ? `This is ${withArticle(w)}.` : `I have ${withArticle(w)}.`;
+  }
+}
+
+function makeNarrativeSentenceForVocab(
+  v: VocabItem,
+  mainChar: string,
+  friendChar: string,
+  grade: GradeLevel
+): string {
+  const w = v.word;
+  if (/^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly|draw)\b/i.test(w)) {
+    return `After school, ${mainChar} and ${friendChar} often ${w}.`;
+  }
+  switch (v.category) {
+    case "school_things":
+      return `In my school bag, I have ${withArticle(w)}.`;
+    case "hobbies_sports":
+      return /^(swimming|singing|dancing|drawing|reading|cooking|skipping)$/i.test(w)
+        ? `${mainChar} really likes ${w}.`
+        : `${mainChar} likes playing ${w} with ${friendChar}.`;
+    case "colours":
+      return `My new pencil case is ${w}.`;
+    case "food_drink":
+      return `For lunch, ${mainChar} likes ${w}.`;
+    case "jobs":
+      return `In the future, ${mainChar} would like to be ${withArticle(w)}.`;
+    case "animals":
+      return `${mainChar} can see ${withArticle(w)}.`;
+    case "weather":
+      return `Today the weather is ${w}.`;
+    default:
+      return grade <= 2
+        ? `${mainChar} has ${withArticle(w)}.`
+        : `Every day, ${mainChar} sees ${withArticle(w)}.`;
+  }
+}
+
+function maskOneLetter(word: string, forcedIdx?: number): { masked: string; missing: string } {
+  const chars = word.split("");
+  const letterPositions = chars
+    .map((ch, idx) => ({ ch, idx }))
+    .filter(({ ch }) => /[a-zA-Z]/.test(ch));
+
+  if (letterPositions.length === 0) {
+    return { masked: "_ " + word, missing: "?" };
+  }
+
+  const chosen =
+    forcedIdx !== undefined
+      ? letterPositions[0]
+      : letterPositions[Math.floor(letterPositions.length / 2)];
+
+  const copy = [...chars];
+  copy[chosen.idx] = " _ ";
+  return {
+    masked: copy.join(""),
+    missing: chosen.ch,
+  };
+}
+
+function replaceWordIgnoreCase(sentence: string, target: string, replacement: string): string {
+  const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`\\b${escaped}\\b`, "i");
+  if (regex.test(sentence)) {
+    return sentence.replace(regex, replacement);
+  }
+  return sentence;
+}
+
+async function tryEnhanceReadingWithLlm(
+  exercises: ExamExercise[],
+  grade: GradeLevel,
+  vocab: VocabItem[],
+  patterns: SentencePattern[],
+  chars: BookSeriesMeta["characters"],
+  settings: ReturnType<typeof clientGetSettings>
+) {
+  const tfEx = exercises.find((e) => e.type === "reading-tf");
+  if (!tfEx) return;
+
+  try {
+    const allowedWords = vocab.slice(0, 25).map((v) => v.word).join(", ");
+    const allowedPats = patterns.slice(0, 8).map((p) => p.pattern).join(" | ");
+    const charNames = chars.slice(0, 4).map((c) => c.name).join(", ");
+
+    const baseUrl =
+      settings.llmProvider === "gemini"
+        ? "https://generativelanguage.googleapis.com/v1beta/openai"
+        : settings.llmBaseUrl.replace(/\/$/, "");
+
+    const prompt = `Write a short, cheerful Grade ${grade} Vietnamese primary school English reading passage (45-65 words) strictly using ONLY simple A1 words and these textbook words: [${allowedWords}], patterns: [${allowedPats}], characters: [${charNames}]. Also create 5 True/False statements based on the passage. Return pure JSON: {"passage": "...", "items": [{"statement": "...", "answer": "True"|"False"}]}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${settings.llmApiKey}`,
+      },
+      body: JSON.stringify({
+        model: settings.llmModel || "gemini-2.5-flash",
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a Vietnamese MOET Primary English (Grades 1-5) exam author. Never exceed the student's grade vocabulary.",
+          },
+          { role: "user", content: prompt },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const raw = data.choices?.[0]?.message?.content;
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {
+      passage?: string;
+      items?: { statement: string; answer: "True" | "False" }[];
+    };
+    if (parsed.passage && Array.isArray(parsed.items) && parsed.items.length >= 4) {
+      tfEx.readingPassage = parsed.passage;
+      tfEx.items = parsed.items.slice(0, 5).map((it, idx) => ({
+        id: `llm-tf-${idx + 1}`,
+        number: idx + 1,
+        prompt: it.statement,
+        answer: it.answer === "False" ? "False" : "True",
+        level: "thong-hieu",
+      }));
+    }
+  } catch {
+    // Keep deterministic textbook-accurate passage on network/LLM error
+  }
+}
