@@ -157,10 +157,10 @@ export function getPresetExercises(
     return [
       "mcq",
       "speech-bubble",
+      "missing-letter",
       "reorder-words",
       "reading-tf",
       "dialogue-complete",
-      "picture-word-match",
     ];
   }
 

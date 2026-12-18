@@ -23,110 +23,126 @@ export async function probeLocalService(url: string): Promise<boolean> {
   }
 }
 
+export async function checkLocalComfyBridge(): Promise<{
+  bridgeOnline: boolean;
+  comfyOnline: boolean;
+}> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1100);
+    const res = await fetch("http://127.0.0.1:8189/health", {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        online?: boolean;
+        comfyOnline?: boolean;
+      };
+      return {
+        bridgeOnline: Boolean(data.online),
+        comfyOnline: Boolean(data.comfyOnline),
+      };
+    }
+  } catch {
+    // bridge not running on visitor machine
+  }
+  return { bridgeOnline: false, comfyOnline: false };
+}
+
 /**
- * Connects directly from the browser to local ComfyUI (http://127.0.0.1:8188 --enable-cors-header)
- * sequentially one image at a time, caching PNG data URLs in browser storage.
+ * Dual-Engine AI Textbook Cartoon Renderer:
+ * Tier 1: Local RTX 4070 ComfyUI Web Bridge (http://127.0.0.1:8189/render -> Qwen-Image 8-step) when running on host PC.
+ * Tier 2: Free Zero-Key HTTPS Cloud Flux AI (CORS-enabled) converted to PNG data URL — works 24/7 on GitHub Pages across all devices!
  */
 export async function renderIllustrationViaBrowserComfy(
   visualKey: string,
   rawPrompt: string
 ): Promise<string | null> {
-  const settings = clientGetSettings();
-  const baseUrl = settings.comfyUrl.replace(/\/$/, "");
-  const seed = Math.floor(Math.random() * 1_000_000_000);
-  const fullPrompt = `Cute primary school English textbook clipart illustration of ${rawPrompt}, cheerful flat 2D vector cartoon style, clean bold outlines, bright pastel colors, isolated on a pure solid white background, strictly NO text, NO letters, NO words`;
+  const cleanPrompt = (rawPrompt || visualKey.replace(/_/g, " ")).trim();
 
-  const workflow = {
-    "1": {
-      class_type: "CheckpointLoaderSimple",
-      inputs: { ckpt_name: "flux1-dev-fp8.safetensors" },
-    },
-    "2": {
-      class_type: "CLIPTextEncode",
-      inputs: { text: fullPrompt, clip: ["1", 1] },
-    },
-    "3": {
-      class_type: "CLIPTextEncode",
-      inputs: { text: "", clip: ["1", 1] },
-    },
-    "4": {
-      class_type: "EmptyLatentImage",
-      inputs: { width: 512, height: 512, batch_size: 1 },
-    },
-    "5": {
-      class_type: "KSampler",
-      inputs: {
-        seed,
-        steps: 18,
-        cfg: 1.0,
-        sampler_name: "euler",
-        scheduler: "simple",
-        denoise: 1.0,
-        model: ["1", 0],
-        positive: ["2", 0],
-        negative: ["3", 0],
-        latent_image: ["4", 0],
-      },
-    },
-    "6": {
-      class_type: "VAEDecode",
-      inputs: { samples: ["5", 0], vae: ["1", 2] },
-    },
-    "7": {
-      class_type: "SaveImage",
-      inputs: { filename_prefix: "msthu_web", images: ["6", 0] },
-    },
-  };
-
-  try {
-    const qRes = await fetch(`${baseUrl}/prompt`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: workflow }),
-    });
-    if (!qRes.ok) return null;
-    const { prompt_id: promptId } = (await qRes.json()) as { prompt_id: string };
-
-    for (let i = 0; i < 60; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const hRes = await fetch(`${baseUrl}/history/${promptId}`);
-      if (!hRes.ok) continue;
-      const hJson = (await hRes.json()) as Record<
-        string,
-        {
-          outputs?: Record<
-            string,
-            { images?: { filename: string; subfolder: string; type: string }[] }
-          >;
+  // Tier 1: Local RTX 4070 ComfyUI Bridge (port 8189 with Private Network Access CORS)
+  const bridge = await checkLocalComfyBridge();
+  if (bridge.bridgeOnline) {
+    try {
+      const res = await fetch("http://127.0.0.1:8189/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visualKey,
+          prompt: cleanPrompt,
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { ok?: boolean; dataUrl?: string };
+        if (json.ok && json.dataUrl) {
+          clientSaveCachedAsset(visualKey, json.dataUrl);
+          return json.dataUrl;
         }
-      >;
-      const imgInfo = hJson[promptId]?.outputs?.["7"]?.images?.[0];
-      if (imgInfo) {
-        const viewUrl = `${baseUrl}/view?filename=${encodeURIComponent(
-          imgInfo.filename
-        )}&subfolder=${encodeURIComponent(
-          imgInfo.subfolder || ""
-        )}&type=${encodeURIComponent(imgInfo.type || "output")}`;
-        const imgRes = await fetch(viewUrl);
-        if (!imgRes.ok) return null;
-        const blob = await imgRes.blob();
-        const dataUrl = await blobToDataUrl(blob);
-        clientSaveCachedAsset(visualKey, dataUrl);
-        return dataUrl;
       }
+    } catch {
+      // Fall through to Tier 2 Cloud Flux AI
     }
-    return null;
+  }
+
+  // Tier 2: Free HTTPS Cloud Flux AI Cartoon Generator (works on every browser/phone 24/7 with zero setup!)
+  try {
+    const seed = Math.floor(Math.random() * 1_000_000);
+    const fullPrompt = `Cute 2D children English textbook cartoon illustration of ${cleanPrompt}, Macmillan Global Success primary school workbook style, cheerful anime-cartoon cel shading, bright warm colors, isolated on clean pure white background, no text, no letters, no watermark`;
+    const cloudUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+      fullPrompt
+    )}?width=384&height=384&nologo=true&seed=${seed}`;
+
+    const res = await fetch(cloudUrl);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const pngDataUrl = await rasterizeBlobToPngDataUrl(blob, 256);
+    if (pngDataUrl) {
+      clientSaveCachedAsset(visualKey, pngDataUrl);
+      return pngDataUrl;
+    }
   } catch {
     return null;
   }
+
+  return null;
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
+function rasterizeBlobToPngDataUrl(
+  blob: Blob,
+  targetSize = 256
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const objUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objUrl);
+          resolve(null);
+          return;
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, targetSize, targetSize);
+        ctx.drawImage(img, 0, 0, targetSize, targetSize);
+        const pngUrl = canvas.toDataURL("image/png");
+        URL.revokeObjectURL(objUrl);
+        resolve(pngUrl);
+      } catch {
+        URL.revokeObjectURL(objUrl);
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(null);
+    };
+    img.src = objUrl;
   });
 }
 

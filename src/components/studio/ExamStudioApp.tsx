@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { A4ExamPaper } from "@/components/exam/A4ExamPaper";
 import { AdminModal } from "@/components/studio/AdminModal";
+import { AiIllustrationModal } from "@/components/studio/AiIllustrationModal";
 import { AuthScreen } from "@/components/studio/AuthScreen";
 import {
   buildBrowserExamZipBlob,
@@ -150,6 +151,7 @@ export function ExamStudioApp() {
   const [comfyRunningCount, setComfyRunningCount] = useState(0);
   const [bannerMsg, setBannerMsg] = useState("");
   const [showAdminModal, setShowAdminModal] = useState(false);
+  const [showAiModal, setShowAiModal] = useState(false);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [savedExams, setSavedExams] = useState<GeneratedExam[]>([]);
 
@@ -637,7 +639,7 @@ export function ExamStudioApp() {
           <button
             type="button"
             disabled={!activeExam}
-            onClick={handleBatchComfyForExam}
+            onClick={() => setShowAiModal(true)}
             className="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer"
           >
             {comfyRunningCount > 0 ? (
@@ -646,7 +648,7 @@ export function ExamStudioApp() {
               <Sparkles className="w-3.5 h-3.5" />
             )}
             {comfyRunningCount > 0
-              ? `ComfyUI (${comfyRunningCount})`
+              ? `Tranh AI (${comfyRunningCount})`
               : "Tranh AI (ComfyUI)"}
           </button>
 
@@ -1220,6 +1222,17 @@ export function ExamStudioApp() {
             </div>
           </div>
         </div>
+      )}
+
+      {showAiModal && activeExam && (
+        <AiIllustrationModal
+          exam={activeExam}
+          onUpdateExam={(updated) => {
+            handleUpdateActiveExam(updated);
+            if (user) clientSaveExam(updated, user.id);
+          }}
+          onClose={() => setShowAiModal(false)}
+        />
       )}
 
       {showAdminModal && (
