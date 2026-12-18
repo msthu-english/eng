@@ -16,8 +16,10 @@ interface A4ExamPaperProps {
   editMode: boolean;
   showAnswerKeySheet: boolean;
   isTrialWatermark?: boolean;
+  synthesizingExId?: string | null;
   onUpdateExam: (updated: GeneratedExam) => void;
   onRequestComfyRender?: (item: QuestionItem) => void;
+  onRequestExerciseAudio?: (exercise: ExamExercise) => void;
 }
 
 export function A4ExamPaper({
@@ -25,8 +27,10 @@ export function A4ExamPaper({
   editMode,
   showAnswerKeySheet,
   isTrialWatermark = false,
+  synthesizingExId = null,
   onUpdateExam,
   onRequestComfyRender,
+  onRequestExerciseAudio,
 }: A4ExamPaperProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
@@ -215,9 +219,11 @@ export function A4ExamPaper({
                         exam,
                         ex,
                         editMode,
+                        synthesizingExId === ex.id,
                         updateExercise,
                         updateItem,
-                        onRequestComfyRender
+                        onRequestComfyRender,
+                        onRequestExerciseAudio
                       )}
                     </div>
                   </React.Fragment>
@@ -554,13 +560,15 @@ function renderExerciseCard(
   exam: GeneratedExam,
   ex: ExamExercise,
   editMode: boolean,
+  isSynthesizingThis: boolean,
   updateExercise: (exerciseId: string, patch: Partial<ExamExercise>) => void,
   updateItem: (
     exerciseId: string,
     itemId: string,
     patch: Partial<QuestionItem>
   ) => void,
-  onRequestComfyRender?: (item: QuestionItem) => void
+  onRequestComfyRender?: (item: QuestionItem) => void,
+  onRequestExerciseAudio?: (exercise: ExamExercise) => void
 ) {
   const { theme } = exam;
 
@@ -630,15 +638,39 @@ function renderExerciseCard(
           </div>
         </div>
 
-        {/* Audio Player Preview on Web Screen (hidden on paper print) */}
-        {ex.listeningAudioUrl && (
-          <div className="no-print flex items-center gap-1.5 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full">
-            <Volume2 className="w-3.5 h-3.5 text-orange-600 shrink-0" />
-            <audio
-              controls
-              src={ex.listeningAudioUrl}
-              className="h-6 w-40"
-            />
+        {/* Audio Player / Generate Audio Button on Web Screen (hidden on paper print) */}
+        {ex.type !== "unit-theory" && (
+          <div className="no-print flex items-center gap-1.5 shrink-0">
+            {ex.listeningAudioUrl ? (
+              <div className="flex items-center gap-1.5 bg-orange-50 border border-orange-300 px-2 py-0.5 rounded-full">
+                <Volume2 className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                <audio
+                  controls
+                  src={ex.listeningAudioUrl}
+                  className="h-6 w-40"
+                />
+                <a
+                  href={ex.listeningAudioUrl}
+                  download={`Audio_Bai_${ex.exerciseNumber}_MsThu.wav`}
+                  className="text-[10px] font-extrabold text-orange-700 hover:underline px-1"
+                  title="Tải file nghe .wav về máy"
+                >
+                  Tải .wav
+                </a>
+              </div>
+            ) : (
+              onRequestExerciseAudio && (
+                <button
+                  type="button"
+                  disabled={isSynthesizingThis}
+                  onClick={() => onRequestExerciseAudio(ex)}
+                  className="px-2 py-0.5 rounded-full bg-orange-100 hover:bg-orange-200 text-orange-800 border border-orange-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Volume2 className="w-3 h-3" />
+                  {isSynthesizingThis ? "Đang tạo..." : "Nghe 2 lần"}
+                </button>
+              )
+            )}
           </div>
         )}
       </div>

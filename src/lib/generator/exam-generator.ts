@@ -811,10 +811,11 @@ function buildSingleExercise(ctx: {
       }
 
       let cursor = 0;
-      while (items.length < total) {
+      while (items.length < total && cursor < 24) {
         const num = items.length + 1;
-        if (cursor % 2 === 0 && poolPatterns.length > 0) {
-          const pat = poolPatterns[cursor % poolPatterns.length];
+        const halfIdx = Math.floor(cursor / 2);
+        if (cursor % 2 === 0 && halfIdx < poolPatterns.length) {
+          const pat = poolPatterns[halfIdx % poolPatterns.length];
           const words = pat.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
           const targetWord =
             poolVocab.find((v) =>
@@ -843,7 +844,7 @@ function buildSingleExercise(ctx: {
             level: "thong-hieu",
           });
         } else {
-          const v = poolVocab[cursor % poolVocab.length];
+          const v = poolVocab[(halfIdx + cursor) % poolVocab.length];
           const sentence = makeSimpleSentenceForVocab(v, grade);
           const stem = replaceWordIgnoreCase(sentence, v.word, "________");
           const distractors = poolVocab

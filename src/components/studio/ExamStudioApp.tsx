@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Archive,
   BookOpen,
   CheckSquare,
   ChevronDown,
   ChevronUp,
+  Download,
   Edit3,
   Eye,
   FileDown,
@@ -20,7 +21,6 @@ import {
   Save,
   Settings,
   Sparkles,
-  Square,
   Trash2,
   Volume2,
 } from "lucide-react";
@@ -29,10 +29,8 @@ import { AdminModal } from "@/components/studio/AdminModal";
 import { AuthScreen } from "@/components/studio/AuthScreen";
 import {
   buildBrowserExamZipBlob,
-  playClassroomDoubleReadSpeech,
   renderIllustrationViaBrowserComfy,
-  stopClassroomListeningSpeech,
-  tryBuildVoiceStudioWavUrl,
+  synthesizeDoubleReadExerciseWav,
 } from "@/lib/client/browser-media";
 import {
   clientDeleteExam,
@@ -62,6 +60,7 @@ import type {
   AppUser,
   BookSeriesId,
   CurriculumUnit,
+  ExamExercise,
   ExamThemeId,
   ExamType,
   ExerciseType,
@@ -141,7 +140,11 @@ export function ExamStudioApp() {
   const [showAnswerKeySheet, setShowAnswerKeySheet] = useState(true);
 
   const [generating, setGenerating] = useState(false);
-  const [speakingLive, setSpeakingLive] = useState(false);
+  const [synthesizingAudio, setSynthesizingAudio] = useState(false);
+  const [synthesizingExId, setSynthesizingExId] = useState<string | null>(null);
+  const [activeAudioUrl, setActiveAudioUrl] = useState<string>("");
+  const [activeAudioLabel, setActiveAudioLabel] = useState<string>("");
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const [exportingDocx, setExportingDocx] = useState(false);
   const [exportingZip, setExportingZip] = useState(false);
   const [comfyRunningCount, setComfyRunningCount] = useState(0);
@@ -286,60 +289,106 @@ export function ExamStudioApp() {
     setBannerMsg("Đã lưu mọi chỉnh sửa trên trang A4 vào Kho đề!");
   };
 
+  const handleSynthesizeSingleExercise = async (targetEx: ExamExercise) => {
+    if (!activeExam) return;
+    setSynthesizingAudio(true);
+    setSynthesizingExId(targetEx.id);
+    try {
+      const { wavUrl } = await synthesizeDoubleReadExerciseWav(
+        targetEx,
+        (msg) => setBannerMsg(msg)
+      );
+      const nextExam: GeneratedExam = {
+        ...activeExam,
+        exercises: activeExam.exercises.map((e) =>
+          e.id === targetEx.id ? { ...e, listeningAudioUrl: wavUrl } : e
+        ),
+      };
+      handleUpdateActiveExam(nextExam);
+      if (user) clientSaveExam(nextExam, user.id);
+
+      setActiveAudioUrl(wavUrl);
+      setActiveAudioLabel(`Bài ${targetEx.exerciseNumber}: ${targetEx.title}`);
+      setBannerMsg(
+        `Đã tạo xong File Nghe đọc 2 lần cho Bài ${targetEx.exerciseNumber}! Đang phát tự động...`
+      );
+      setTimeout(() => {
+        audioPlayerRef.current?.play().catch(() => {});
+      }, 120);
+    } catch (err) {
+      setBannerMsg(
+        `Lỗi tạo giọng đọc: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setSynthesizingAudio(false);
+      setSynthesizingExId(null);
+    }
+  };
+
   const handleListeningAudioAction = async () => {
     if (!activeExam) return;
-    if (speakingLive) {
-      stopClassroomListeningSpeech();
-      setSpeakingLive(false);
-      setBannerMsg("Đã dừng phát bài nghe.");
-      return;
-    }
+    if (synthesizingAudio) return;
 
     const listeningExs = activeExam.exercises.filter(
       (e) => e.part === "LISTENING"
     );
-    if (listeningExs.length === 0) {
-      setBannerMsg(
-        "Đề hiện tại là Phiếu 15p chưa có bài Listening. Hãy chọn 'Đề Giữa Học Kỳ / Cuối Kỳ' bên trái để có phần Listening!"
-      );
-      return;
-    }
+    const targets =
+      listeningExs.length > 0
+        ? listeningExs
+        : activeExam.exercises
+            .filter((e) => e.type !== "unit-theory")
+            .slice(0, 1);
 
-    // 1. Try local VoiceStudio port 3900 first to generate downloadable WAV files
-    setBannerMsg("Đang kiểm tra VoiceStudio / Chuẩn bị phát bài nghe 2 lần...");
-    let builtAnyWav = false;
-    const updatedExs = [...activeExam.exercises];
+    if (targets.length === 0) return;
 
-    for (let i = 0; i < updatedExs.length; i++) {
-      const ex = updatedExs[i];
-      if (ex.part !== "LISTENING") continue;
-      const wavUrl = await tryBuildVoiceStudioWavUrl(ex);
-      if (wavUrl) {
-        updatedExs[i] = { ...ex, listeningAudioUrl: wavUrl };
-        builtAnyWav = true;
-      }
-    }
-
-    if (builtAnyWav && user) {
-      const saved = clientSaveExam(
-        { ...activeExam, exercises: updatedExs },
-        user.id
-      );
-      handleUpdateActiveExam(saved);
-      setBannerMsg(
-        "Đã tạo xong File Nghe .wav đọc 2 lần từ VoiceStudio! Bấm nút Play ngay trên từng bài Listening để nghe hoặc tải ZIP."
-      );
-      return;
-    }
-
-    // 2. Universal Browser Live Classroom Exam Speaker (Chime + Read Twice!)
-    setSpeakingLive(true);
+    setSynthesizingAudio(true);
     try {
-      await playClassroomDoubleReadSpeech(activeExam, (msg) =>
-        setBannerMsg(msg)
+      const updatedMap = new Map<string, string>();
+      let firstUrl = "";
+      let firstLabel = "";
+
+      for (const ex of targets) {
+        setSynthesizingExId(ex.id);
+        const { wavUrl } = await synthesizeDoubleReadExerciseWav(ex, (msg) =>
+          setBannerMsg(msg)
+        );
+        updatedMap.set(ex.id, wavUrl);
+        if (!firstUrl) {
+          firstUrl = wavUrl;
+          firstLabel = `Bài ${ex.exerciseNumber}: ${ex.title}`;
+        }
+      }
+
+      const nextExam: GeneratedExam = {
+        ...activeExam,
+        exercises: activeExam.exercises.map((e) =>
+          updatedMap.has(e.id)
+            ? { ...e, listeningAudioUrl: updatedMap.get(e.id) }
+            : e
+        ),
+      };
+      handleUpdateActiveExam(nextExam);
+      if (user) clientSaveExam(nextExam, user.id);
+
+      if (firstUrl) {
+        setActiveAudioUrl(firstUrl);
+        setActiveAudioLabel(firstLabel);
+        setBannerMsg(
+          listeningExs.length > 0
+            ? `Đã tạo hoàn tất ${targets.length} file nghe đọc 2 lần chuẩn phòng thi! Đang phát bài đầu tiên...`
+            : `Đã tạo & phát file nghe đọc 2 lần cho ${firstLabel}! (Mẹo: Chọn 'Đề Giữa Kỳ / Cuối Kỳ' bên trái nếu muốn đề có đủ 3 bài Listening riêng)`
+        );
+        setTimeout(() => {
+          audioPlayerRef.current?.play().catch(() => {});
+        }, 120);
+      }
+    } catch (err) {
+      setBannerMsg(
+        `Lỗi tạo file nghe: ${err instanceof Error ? err.message : String(err)}`
       );
     } finally {
-      setSpeakingLive(false);
+      setSynthesizingAudio(false);
+      setSynthesizingExId(null);
     }
   };
 
@@ -444,7 +493,9 @@ export function ExamStudioApp() {
       "Đang đóng gói Trọn Bộ ZIP (Đề Word .docx + Đáp án & Script .docx + Tóm tắt đáp án)..."
     );
     try {
-      const blob = await buildBrowserExamZipBlob(activeExam);
+      const blob = await buildBrowserExamZipBlob(activeExam, (msg) =>
+        setBannerMsg(msg)
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -469,7 +520,7 @@ export function ExamStudioApp() {
   };
 
   const handleLogout = () => {
-    stopClassroomListeningSpeech();
+    setActiveAudioUrl("");
     clientLogout();
     setUser(null);
     setVariants([]);
@@ -571,20 +622,16 @@ export function ExamStudioApp() {
 
           <button
             type="button"
-            disabled={!activeExam}
+            disabled={!activeExam || synthesizingAudio}
             onClick={handleListeningAudioAction}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer ${
-              speakingLive
-                ? "bg-rose-600 hover:bg-rose-500"
-                : "bg-orange-600 hover:bg-orange-500"
-            }`}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer"
           >
-            {speakingLive ? (
-              <Square className="w-3.5 h-3.5 fill-current" />
+            {synthesizingAudio ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Volume2 className="w-3.5 h-3.5" />
             )}
-            {speakingLive ? "Dừng Phát Nghe" : "Phát / Tạo Nghe (2 lần)"}
+            {synthesizingAudio ? "Đang Tạo File Nghe..." : "Phát / Tạo Nghe (2 lần)"}
           </button>
 
           <button
@@ -1049,6 +1096,31 @@ export function ExamStudioApp() {
               </div>
             )}
 
+            {activeAudioUrl && (
+              <div className="px-4 py-2.5 rounded-xl bg-white border-2 border-orange-300 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-orange-900">
+                  <Volume2 className="w-4 h-4 text-orange-600" />
+                  <span>Trình phát bài nghe (Đọc 2 lần): {activeAudioLabel}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <audio
+                    ref={audioPlayerRef}
+                    controls
+                    src={activeAudioUrl}
+                    className="h-8 w-64"
+                  />
+                  <a
+                    href={activeAudioUrl}
+                    download="Listening_Audio_2x_MsThu.wav"
+                    className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold flex items-center gap-1"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Tải .wav
+                  </a>
+                </div>
+              </div>
+            )}
+
             {variants.length > 1 && (
               <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl shadow-xs border border-slate-200 w-fit">
                 <span className="text-xs font-bold text-slate-500 px-2">
@@ -1078,8 +1150,10 @@ export function ExamStudioApp() {
               editMode={editMode}
               showAnswerKeySheet={showAnswerKeySheet}
               isTrialWatermark={user.role === "TRIAL"}
+              synthesizingExId={synthesizingExId}
               onUpdateExam={handleUpdateActiveExam}
               onRequestComfyRender={handleRequestSingleComfy}
+              onRequestExerciseAudio={handleSynthesizeSingleExercise}
             />
           ) : (
             <div className="no-print max-w-md mx-auto mt-24 text-center text-slate-500 space-y-3">

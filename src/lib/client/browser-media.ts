@@ -14,7 +14,7 @@ import type { ExamExercise, GeneratedExam } from "@/types/exam";
 export async function probeLocalService(url: string): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1600);
+    const timer = setTimeout(() => controller.abort(), 1200);
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
     return res.status < 500;
@@ -78,43 +78,47 @@ export async function renderIllustrationViaBrowserComfy(
     },
   };
 
-  const qRes = await fetch(`${baseUrl}/prompt`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: workflow }),
-  });
-  if (!qRes.ok) return null;
-  const { prompt_id: promptId } = (await qRes.json()) as { prompt_id: string };
+  try {
+    const qRes = await fetch(`${baseUrl}/prompt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: workflow }),
+    });
+    if (!qRes.ok) return null;
+    const { prompt_id: promptId } = (await qRes.json()) as { prompt_id: string };
 
-  for (let i = 0; i < 60; i++) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const hRes = await fetch(`${baseUrl}/history/${promptId}`);
-    if (!hRes.ok) continue;
-    const hJson = (await hRes.json()) as Record<
-      string,
-      {
-        outputs?: Record<
-          string,
-          { images?: { filename: string; subfolder: string; type: string }[] }
-        >;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const hRes = await fetch(`${baseUrl}/history/${promptId}`);
+      if (!hRes.ok) continue;
+      const hJson = (await hRes.json()) as Record<
+        string,
+        {
+          outputs?: Record<
+            string,
+            { images?: { filename: string; subfolder: string; type: string }[] }
+          >;
+        }
+      >;
+      const imgInfo = hJson[promptId]?.outputs?.["7"]?.images?.[0];
+      if (imgInfo) {
+        const viewUrl = `${baseUrl}/view?filename=${encodeURIComponent(
+          imgInfo.filename
+        )}&subfolder=${encodeURIComponent(
+          imgInfo.subfolder || ""
+        )}&type=${encodeURIComponent(imgInfo.type || "output")}`;
+        const imgRes = await fetch(viewUrl);
+        if (!imgRes.ok) return null;
+        const blob = await imgRes.blob();
+        const dataUrl = await blobToDataUrl(blob);
+        clientSaveCachedAsset(visualKey, dataUrl);
+        return dataUrl;
       }
-    >;
-    const imgInfo = hJson[promptId]?.outputs?.["7"]?.images?.[0];
-    if (imgInfo) {
-      const viewUrl = `${baseUrl}/view?filename=${encodeURIComponent(
-        imgInfo.filename
-      )}&subfolder=${encodeURIComponent(
-        imgInfo.subfolder || ""
-      )}&type=${encodeURIComponent(imgInfo.type || "output")}`;
-      const imgRes = await fetch(viewUrl);
-      if (!imgRes.ok) return null;
-      const blob = await imgRes.blob();
-      const dataUrl = await blobToDataUrl(blob);
-      clientSaveCachedAsset(visualKey, dataUrl);
-      return dataUrl;
     }
+    return null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -126,195 +130,207 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-/**
- * Tries synthesizing a downloadable double-read WAV track via local VoiceStudio (port 3900)
- * using Web Audio API to decode & concatenate Chime + Pass 1 + Pauses + "Now listen again" + Pass 2.
- */
-export async function tryBuildVoiceStudioWavUrl(
-  exercise: ExamExercise
-): Promise<string | null> {
-  const settings = clientGetSettings();
-  if (!settings.voiceStudioEnabled) return null;
+// Singleton cached Piper Neural VITS session in browser WASM
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let cachedPiperSession: any = null;
 
-  const endpoint = `${settings.voiceStudioUrl.replace(/\/$/, "")}/v1/audio/speech`;
+async function getOrInitPiperSession(
+  onProgress?: (statusText: string) => void
+) {
+  if (cachedPiperSession) return cachedPiperSession;
+
+  // Ensure single-thread WASM on hosts without COOP/COEP SharedArrayBuffer (like GitHub Pages)
+  const ortModule = await import("onnxruntime-web/wasm");
+  const ort = ortModule.default || ortModule;
+  if (ort?.env?.wasm) {
+    if (typeof SharedArrayBuffer === "undefined" || !window.crossOriginIsolated) {
+      ort.env.wasm.numThreads = 1;
+    }
+  }
+
+  const piper = await import("@mintplex-labs/piper-tts-web");
+  onProgress?.("Đang khởi tạo giọng đọc AI Neural tiếng Anh trên trình duyệt...");
+
+  const session = await piper.TtsSession.create({
+    voiceId: "en_US-amy-low",
+    progress: (prog: { url: string; loaded: number; total: number }) => {
+      if (prog.total > 0 && prog.url.endsWith(".onnx")) {
+        const pct = Math.min(100, Math.round((prog.loaded * 100) / prog.total));
+        onProgress?.(
+          `Đang tải gói giọng đọc AI bản ngữ lần đầu (${pct}% — lưu cache vĩnh viễn trên trình duyệt)...`
+        );
+      }
+    },
+  });
+
+  // Re-enforce single thread if needed after Piper's init()
+  if (ort?.env?.wasm) {
+    if (typeof SharedArrayBuffer === "undefined" || !window.crossOriginIsolated) {
+      ort.env.wasm.numThreads = 1;
+    }
+  }
+
+  cachedPiperSession = session;
+  return session;
+}
+
+/**
+ * Generates a REAL playable & downloadable 24kHz WAV Blob URL for an exercise
+ * (Chime Bell -> Instruction -> Pass 1 -> Thinking Pauses -> Chime -> "Now listen again" -> Pass 2 -> Chime).
+ * Tier 1: Local VoiceStudio (if running on localhost & reachable).
+ * Tier 2: Built-in In-Browser Neural Piper VITS WASM TTS (100% Free, works on GitHub Pages & all Webviews!).
+ */
+export async function synthesizeDoubleReadExerciseWav(
+  exercise: ExamExercise,
+  onProgress?: (statusText: string) => void
+): Promise<{ wavUrl: string; engine: "voicestudio" | "piper-neural" }> {
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext })
       .webkitAudioContext;
-  if (!AudioCtx) return null;
-
   const ctx = new AudioCtx();
+
   try {
-    const fetchSegment = async (text: string): Promise<Float32Array | null> => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: settings.voiceStudioModel || "omnivoice",
-          input: text,
-          voice: settings.voiceStudioVoiceNarrator || "default",
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      if (!res.ok) return null;
-      const arr = await res.arrayBuffer();
-      const decoded = await ctx.decodeAudioData(arr);
-      return resampleTo24kMono(decoded);
-    };
-
-    const introPcm = await fetchSegment(
-      `Exercise ${exercise.exerciseNumber}. ${exercise.title} You will listen twice.`
-    );
-    if (!introPcm) return null;
-
-    const itemPcms: Float32Array[] = [];
-    for (let i = 0; i < exercise.items.length; i++) {
-      const it = exercise.items[i];
-      const line =
-        it.listeningScriptLine ||
-        it.prompt.replace(/_{2,}/g, it.answer);
-      const seg = await fetchSegment(`Number ${it.number}. ${line}`);
-      if (seg) itemPcms.push(seg);
+    const linesToSpeak: string[] = [];
+    if (exercise.part === "LISTENING") {
+      for (const it of exercise.items) {
+        const line =
+          it.listeningScriptLine || it.prompt.replace(/_{2,}/g, it.answer);
+        linesToSpeak.push(`Number ${it.number}. ${line}`);
+      }
+    } else if (exercise.readingPassage) {
+      linesToSpeak.push(exercise.readingPassage);
+    } else {
+      for (const it of exercise.items.slice(0, 6)) {
+        const clean = `${it.prompt} ${it.subPrompt || ""}`
+          .replace(/_{2,}/g, it.answer)
+          .replace(/\(\d+\)/g, "")
+          .trim();
+        linesToSpeak.push(`Number ${it.number}. ${clean}`);
+      }
     }
 
-    const againPcm =
-      (await fetchSegment("Now, listen again.")) || makeSilence24k(1.0);
-    const chimePcm = makeChime24k();
-    const shortPause = makeSilence24k(1.2);
-    const thinkPause = makeSilence24k(2.8);
+    // Quick Tier 1 check: only attempt VoiceStudio if running locally or fast reachable
+    const settings = clientGetSettings();
+    const isLocalPage =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
 
-    const blocks: Float32Array[] = [chimePcm, shortPause, introPcm, shortPause];
-    for (const p of itemPcms) blocks.push(p, thinkPause);
-    blocks.push(chimePcm, againPcm, shortPause);
-    for (const p of itemPcms) blocks.push(p, thinkPause);
-    blocks.push(chimePcm);
+    if (isLocalPage && settings.voiceStudioEnabled) {
+      const vsOnline = await probeLocalService(settings.voiceStudioUrl);
+      if (vsOnline) {
+        const vsResult = await trySynthesizeWithVoiceStudio(
+          ctx,
+          exercise,
+          linesToSpeak,
+          settings.voiceStudioUrl,
+          settings.voiceStudioModel,
+          settings.voiceStudioVoiceNarrator
+        );
+        if (vsResult) {
+          return { wavUrl: vsResult, engine: "voicestudio" };
+        }
+      }
+    }
 
-    const wavBlob = encodeWav24kMono(blocks);
-    return URL.createObjectURL(wavBlob);
-  } catch {
-    return null;
+    // Tier 2: 100% In-Browser Neural Piper TTS (WASM ONNX) -> Real WAV Audio!
+    const session = await getOrInitPiperSession(onProgress);
+
+    const decodeBlobTo24k = async (b: Blob): Promise<Float32Array> => {
+      const ab = await b.arrayBuffer();
+      const audioBuf = await ctx.decodeAudioData(ab);
+      return resampleTo24kMono(audioBuf);
+    };
+
+    onProgress?.(`Đang tạo giọng đọc Bài ${exercise.exerciseNumber}: Lời dẫn...`);
+    const introBlob: Blob = await session.predict(
+      `Exercise ${exercise.exerciseNumber}. ${exercise.title} Listen carefully. You will listen twice.`
+    );
+    const introPcm = await decodeBlobTo24k(introBlob);
+
+    const itemPcms: Float32Array[] = [];
+    for (let i = 0; i < linesToSpeak.length; i++) {
+      onProgress?.(
+        `Đang tổng hợp giọng đọc Bài ${exercise.exerciseNumber} (Câu ${i + 1}/${
+          linesToSpeak.length
+        })...`
+      );
+      const b: Blob = await session.predict(linesToSpeak[i]);
+      itemPcms.push(await decodeBlobTo24k(b));
+    }
+
+    const againBlob: Blob = await session.predict("Now, listen again.");
+    const againPcm = await decodeBlobTo24k(againBlob);
+
+    const chime = makeChime24k();
+    const shortPause = makeSilence24k(1.0);
+    const thinkPause = makeSilence24k(2.3);
+
+    const blocks: Float32Array[] = [chime, shortPause, introPcm, shortPause];
+    for (const p of itemPcms) blocks.push(p, thinkPause);
+    blocks.push(chime, againPcm, shortPause);
+    for (const p of itemPcms) blocks.push(p, thinkPause);
+    blocks.push(chime);
+
+    const finalWav = encodeWav24kMono(blocks);
+    return {
+      wavUrl: URL.createObjectURL(finalWav),
+      engine: "piper-neural",
+    };
   } finally {
     void ctx.close();
   }
 }
 
-/**
- * 100% Free Universal Browser Classroom Exam Speaker (works on GitHub Pages across EVERY PC, iPad, Phone!)
- * Plays classroom chime bell + speaks English listening script TWICE with realistic pauses.
- */
-let activeSpeechAbort = false;
-
-export function stopClassroomListeningSpeech() {
-  activeSpeechAbort = true;
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
-}
-
-export async function playClassroomDoubleReadSpeech(
-  exam: GeneratedExam,
-  onProgress?: (statusText: string) => void
-): Promise<void> {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    throw new Error("Trình duyệt này không hỗ trợ Web Speech API.");
-  }
-
-  stopClassroomListeningSpeech();
-  activeSpeechAbort = false;
-
-  const listeningExs = exam.exercises.filter((e) => e.part === "LISTENING");
-  if (listeningExs.length === 0) return;
-
-  const speakUtterance = (text: string, pitch = 1.0) =>
-    new Promise<void>((resolve) => {
-      if (activeSpeechAbort) {
-        resolve();
-        return;
-      }
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-GB";
-      u.rate = exam.grade <= 2 ? 0.8 : 0.88;
-      u.pitch = pitch;
-      const voices = window.speechSynthesis.getVoices();
-      const engVoice =
-        voices.find((v) => /en-GB|en-US/i.test(v.lang) && /female|zira|sonia|google/i.test(v.name)) ||
-        voices.find((v) => /^en/i.test(v.lang));
-      if (engVoice) u.voice = engVoice;
-      u.onend = () => resolve();
-      u.onerror = () => resolve();
-      window.speechSynthesis.speak(u);
-    });
-
-  const waitMs = (ms: number) =>
-    new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-  for (const ex of listeningExs) {
-    if (activeSpeechAbort) break;
-    await playBellChimeLive();
-    onProgress?.(`Đang phát Bài ${ex.exerciseNumber} (Lần nghe 1/2)...`);
-    await speakUtterance(
-      `Exercise ${ex.exerciseNumber}. ${ex.title} Listen carefully. You will hear each item twice.`
-    );
-    await waitMs(900);
-
-    for (let pass = 1; pass <= 2; pass++) {
-      if (activeSpeechAbort) break;
-      if (pass === 2) {
-        await playBellChimeLive();
-        onProgress?.(`Đang phát Bài ${ex.exerciseNumber} (Lần nghe 2/2 - Now listen again)...`);
-        await speakUtterance("Now, listen again.");
-        await waitMs(900);
-      }
-
-      for (let idx = 0; idx < ex.items.length; idx++) {
-        if (activeSpeechAbort) break;
-        const it = ex.items[idx];
-        const spoken =
-          it.listeningScriptLine || it.prompt.replace(/_{2,}/g, it.answer);
-        await speakUtterance(
-          `Number ${it.number}. ${spoken}`,
-          idx % 2 === 0 ? 1.08 : 0.95
-        );
-        await waitMs(2200);
-      }
-    }
-  }
-
-  if (!activeSpeechAbort) {
-    await playBellChimeLive();
-    onProgress?.("Đã phát hoàn tất bài nghe 2 lần!");
-  }
-}
-
-async function playBellChimeLive(): Promise<void> {
+async function trySynthesizeWithVoiceStudio(
+  ctx: AudioContext,
+  exercise: ExamExercise,
+  linesToSpeak: string[],
+  baseUrl: string,
+  model: string,
+  voice: string
+): Promise<string | null> {
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const playTone = (freq: number, start: number, dur: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.22, ctx.currentTime + start);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + start);
-      osc.stop(ctx.currentTime + start + dur);
+    const endpoint = `${baseUrl.replace(/\/$/, "")}/v1/audio/speech`;
+    const fetchLine = async (text: string): Promise<Float32Array | null> => {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: model || "omnivoice",
+          input: text,
+          voice: voice || "default",
+        }),
+      });
+      if (!res.ok) return null;
+      const decoded = await ctx.decodeAudioData(await res.arrayBuffer());
+      return resampleTo24kMono(decoded);
     };
-    playTone(659.25, 0, 0.32);
-    playTone(880.0, 0.32, 0.45);
-    await new Promise((r) => setTimeout(r, 800));
-    await ctx.close();
+
+    const intro = await fetchLine(
+      `Exercise ${exercise.exerciseNumber}. ${exercise.title} You will listen twice.`
+    );
+    if (!intro) return null;
+
+    const pcms: Float32Array[] = [];
+    for (const l of linesToSpeak) {
+      const p = await fetchLine(l);
+      if (p) pcms.push(p);
+    }
+    const again = (await fetchLine("Now, listen again.")) || makeSilence24k(1.0);
+    const chime = makeChime24k();
+    const shortPause = makeSilence24k(1.0);
+    const thinkPause = makeSilence24k(2.4);
+
+    const blocks: Float32Array[] = [chime, shortPause, intro, shortPause];
+    for (const p of pcms) blocks.push(p, thinkPause);
+    blocks.push(chime, again, shortPause);
+    for (const p of pcms) blocks.push(p, thinkPause);
+    blocks.push(chime);
+
+    return URL.createObjectURL(encodeWav24kMono(blocks));
   } catch {
-    // ignore audio chime error
+    return null;
   }
 }
 
@@ -384,7 +400,10 @@ function encodeWav24kMono(chunks: Float32Array[]): Blob {
 /**
  * Pure browser 1-click ZIP packager bundling Student .docx + Teacher Key .docx + Audio WAVs + Text Script!
  */
-export async function buildBrowserExamZipBlob(exam: GeneratedExam): Promise<Blob> {
+export async function buildBrowserExamZipBlob(
+  exam: GeneratedExam,
+  onProgress?: (statusText: string) => void
+): Promise<Blob> {
   const zip = new JSZip();
   const [studentBlob, keyBlob] = await Promise.all([
     buildStudentExamDocx(exam),
@@ -400,17 +419,25 @@ export async function buildBrowserExamZipBlob(exam: GeneratedExam): Promise<Blob
   zip.file(`02_Dap_An_Va_Listening_Script_${slug}_MsThu.docx`, keyBlob);
 
   for (const ex of exam.exercises) {
-    if (ex.part === "LISTENING" && ex.listeningAudioUrl) {
-      try {
-        const res = await fetch(ex.listeningAudioUrl);
-        if (res.ok) {
-          zip.file(
-            `Audio/Listening_Exercise_${ex.exerciseNumber}.wav`,
-            await res.blob()
-          );
+    if (ex.part === "LISTENING") {
+      let audioUrl = ex.listeningAudioUrl;
+      if (!audioUrl) {
+        const built = await synthesizeDoubleReadExerciseWav(ex, onProgress);
+        audioUrl = built.wavUrl;
+        ex.listeningAudioUrl = audioUrl;
+      }
+      if (audioUrl) {
+        try {
+          const res = await fetch(audioUrl);
+          if (res.ok) {
+            zip.file(
+              `Audio/Listening_Exercise_${ex.exerciseNumber}.wav`,
+              await res.blob()
+            );
+          }
+        } catch {
+          // skip expired blob url
         }
-      } catch {
-        // skip unreachable blob url
       }
     }
   }

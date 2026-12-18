@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@mintplex-labs/piper-tts-web": "^1.0.5",
     "docx": "^9.5.0",
     "jose": "^6.0.10",
     "jszip": "^3.10.1",
@@ -16,6 +17,7 @@
     "mammoth": "^1.9.0",
     "msedge-tts": "^2.0.4",
     "next": "^15.3.2",
+    "onnxruntime-web": "^1.18.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
