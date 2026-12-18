@@ -940,19 +940,54 @@ function buildSingleExercise(ctx: {
     }
 
     case "speech-bubble": {
+      const studentChars = chars.filter(
+        (c) => c.gender === "boy" || c.gender === "girl"
+      );
+      const activeChars = studentChars.length >= 2 ? studentChars : chars;
       const pats = pickCycle(poolPatterns, 5);
+
+      const findSelfSpeaker = (line: string) => {
+        const m = line.match(/\b(?:I'm|I am|My name is|My name's)\s+([A-Z][a-z]+)/);
+        if (!m) return null;
+        const spokenName = m[1];
+        return (
+          chars.find((c) => c.name.toLowerCase() === spokenName.toLowerCase()) || {
+            name: spokenName,
+            gender: /^(mai|lucy|linh|mary|rosy|holly|amy|jill)$/i.test(spokenName)
+              ? ("girl" as const)
+              : ("boy" as const),
+            visualDesc: spokenName,
+          }
+        );
+      };
+
       const items: QuestionItem[] = pats.map((p, idx) => {
-        const c1 = chars[(idx * 2) % chars.length];
-        const c2 = chars[(idx * 2 + 1) % chars.length];
-        const pronoun = c2.gender === "girl" || c2.gender === "adult_female" ? "She" : "He";
+        const detectedLeft = findSelfSpeaker(p.question);
+        const detectedRight = findSelfSpeaker(p.answer);
+
+        const c1 =
+          detectedLeft || activeChars[(idx * 2) % activeChars.length];
+        const fallbackRight =
+          activeChars.find((c) => c.name !== c1.name) ||
+          activeChars[(idx * 2 + 1) % activeChars.length];
+        const c2 =
+          detectedRight && detectedRight.name !== c1.name
+            ? detectedRight
+            : fallbackRight;
+
         const askBlankOnRight = idx % 2 === 0;
+        const targetChar = askBlankOnRight ? c2 : c1;
+        const targetLine = askBlankOnRight ? p.answer : p.question;
+        const pronoun =
+          targetChar.gender === "girl" || targetChar.gender === "adult_female"
+            ? "She"
+            : "He";
+        const verb = targetLine.trim().endsWith("?") ? "asks" : "says";
 
         return {
           id: uid(),
           number: idx + 1,
-          prompt: askBlankOnRight
-            ? `${pronoun} says: ________________________`
-            : `${c1.gender === "girl" ? "She" : "He"} asks: ________________________`,
+          prompt: `${targetChar.name} (${pronoun}) ${verb}: ________________________`,
           speechBubble: {
             speakerLeft: c1.name,
             speakerRight: c2.name,
@@ -960,7 +995,7 @@ function buildSingleExercise(ctx: {
             bubbleRight: p.answer,
             blankSide: askBlankOnRight ? "right" : "left",
           },
-          answer: askBlankOnRight ? p.answer : p.question,
+          answer: targetLine,
           level: "thong-hieu",
         };
       });

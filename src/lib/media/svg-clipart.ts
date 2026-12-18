@@ -485,16 +485,25 @@ function renderCustomVectorGraphic(customKey: string): string {
   }
 }
 
+function namespaceSvgIds(svgBody: string, prefix: string): string {
+  return svgBody
+    .replace(/\bid="([^"]+)"/g, `id="${prefix}_$1"`)
+    .replace(/url\(#([^)]+)\)/g, `url(#${prefix}_$1)`)
+    .replace(/href="#([^"]+)"/g, `href="#${prefix}_$1"`);
+}
+
 function renderFluentSprite(
   spriteName: string,
   x: number,
   y: number,
-  size: number
+  size: number,
+  nsPrefix = "m"
 ): string {
   const body = FLUENT_SPRITE_BODIES[spriteName];
   if (!body) return "";
   const scale = (size / 32).toFixed(4);
-  return `<g transform="translate(${x}, ${y}) scale(${scale})">${body}</g>`;
+  const scoped = namespaceSvgIds(body, nsPrefix);
+  return `<g transform="translate(${x}, ${y}) scale(${scale})">${scoped}</g>`;
 }
 
 function lookupDynamicRecipe(rawKey: string): string {
@@ -539,13 +548,13 @@ export function buildVocabSvg(visualKeyOrWord: string, labelHint?: string): stri
   const backdropSvg = renderBackdrop(theme || "studio");
   const mainGraphic = mainKey.startsWith("custom:")
     ? renderCustomVectorGraphic(mainKey)
-    : renderFluentSprite(mainKey, badgeKey ? 22 : 26, badgeKey ? 18 : 19, badgeKey ? 72 : 78);
+    : renderFluentSprite(mainKey, badgeKey ? 22 : 26, badgeKey ? 18 : 19, badgeKey ? 72 : 78, "main");
 
   const badgeGraphic =
     badgeKey && FLUENT_SPRITE_BODIES[badgeKey]
       ? `
         <circle cx="98" cy="84" r="20" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
-        ${renderFluentSprite(badgeKey, 83, 69, 30)}
+        ${renderFluentSprite(badgeKey, 83, 69, 30, "bdg")}
       `
       : "";
 
@@ -556,45 +565,104 @@ export function buildVocabSvg(visualKeyOrWord: string, labelHint?: string): stri
   </svg>`;
 }
 
-function drawRichCharacter(
+/**
+ * Draws a unified, cohesive, adorable textbook-style primary school student (boy or girl)
+ * with proper head, neck, school uniform collar, tie/ribbon, and waving arm — zero mismatched sprite overlays!
+ */
+function drawUnifiedStudent(
   cx: number,
   cy: number,
   speakerName: string,
-  shirtColor: string
+  side: "left" | "right"
 ): string {
-  const isTeacherF = /\b(ms|miss|mrs)\b/i.test(speakerName);
-  const isTeacherM = /\bmr\b/i.test(speakerName);
   const isGirl =
-    isTeacherF ||
-    /mai|lucy|linh|mary|rosy|holly|amy|jill|mom|mother|grandma|she|girl/i.test(
+    /mai|lucy|linh|mary|rosy|holly|amy|jill|mom|mother|grandma|ms|miss|mrs|she|girl/i.test(
       speakerName
     );
+  const variant =
+    speakerName.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 2;
 
-  const sprite = isTeacherF
-    ? "woman-teacher-light"
-    : isTeacherM
-    ? "man-teacher-light"
-    : isGirl
-    ? "girl-light"
-    : "boy-light";
+  const shirtColor = isGirl
+    ? variant === 0
+      ? "#f472b6"
+      : "#a855f7"
+    : variant === 0
+    ? "#3b82f6"
+    : "#10b981";
+  const hairColor =
+    /lucy|rosy|ben|tom|tim|bill/i.test(speakerName) ? "#78350f" : "#27160c";
+
+  const waveDir = side === "left" ? -1 : 1;
+  const armX = cx + waveDir * 24;
+
+  const backHair = isGirl
+    ? variant === 0
+      ? `
+        <circle cx="${cx - 22}" cy="${cy - 8}" r="7.5" fill="${hairColor}"/>
+        <circle cx="${cx + 22}" cy="${cy - 8}" r="7.5" fill="${hairColor}"/>
+        <circle cx="${cx - 19}" cy="${cy - 9}" r="3" fill="#fb7185"/>
+        <circle cx="${cx + 19}" cy="${cy - 9}" r="3" fill="#fb7185"/>
+      `
+      : `
+        <path d="M${cx - 21} ${cy - 6} C${cx - 25} ${cy + 14} ${cx - 18} ${cy + 20} ${cx - 13} ${cy + 18} L${cx + 13} ${cy + 18} C${cx + 18} ${cy + 20} ${cx + 25} ${cy + 14} ${cx + 21} ${cy - 6} Z" fill="${hairColor}"/>
+      `
+    : "";
+
+  const frontHair = isGirl
+    ? `<path d="M${cx - 19} ${cy - 5} C${cx - 20} ${cy - 25} ${cx + 20} ${cy - 25} ${cx + 19} ${cy - 5} Q${cx + 9} ${cy - 14} ${cx} ${cy - 9} Q${cx - 9} ${cy - 14} ${cx - 19} ${cy - 5} Z" fill="${hairColor}"/>`
+    : `<path d="M${cx - 19} ${cy - 4} C${cx - 21} ${cy - 24} ${cx - 4} ${cy - 27} ${cx + 4} ${cy - 25} C${cx + 16} ${cy - 26} ${cx + 21} ${cy - 16} ${cx + 19} ${cy - 4} Q${cx + 10} ${cy - 13} ${cx + 2} ${cy - 10} Q${cx - 6} ${cy - 14} ${cx - 19} ${cy - 4} Z" fill="${hairColor}"/>`;
 
   return `
     <g>
-      <path d="M${cx - 21} ${cy + 44} C${cx - 21} ${cy + 18} ${cx + 21} ${cy + 18} ${cx + 21} ${cy + 44} Z" fill="${shirtColor}" stroke="#1e293b" stroke-width="1.6"/>
-      <path d="M${cx - 7} ${cy + 20} L${cx} ${cy + 29} L${cx + 7} ${cy + 20}" fill="#ffffff" stroke="#1e293b" stroke-width="1.2"/>
-      ${renderFluentSprite(sprite, cx - 25, cy - 26, 50)}
+      ${backHair}
+      <!-- Waving hand -->
+      <path d="M${cx + waveDir * 14} ${cy + 26} Q${armX + waveDir * 4} ${cy + 14} ${armX} ${cy + 2}" stroke="#fde68a" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+      <circle cx="${armX}" cy="${cy + 1}" r="4.5" fill="#fde68a" stroke="#d97706" stroke-width="1.2"/>
+
+      <!-- Uniform Torso & Collar -->
+      <path d="M${cx - 19} ${cy + 44} C${cx - 19} ${cy + 21} ${cx + 19} ${cy + 21} ${cx + 19} ${cy + 44} Z" fill="${shirtColor}" stroke="#1e293b" stroke-width="1.6"/>
+      <rect x="${cx - 4.5}" y="${cy + 14}" width="9" height="8" rx="3" fill="#fde68a"/>
+      <polygon points="${cx - 9},${cy + 21} ${cx},${cy + 30} ${cx + 9},${cy + 21}" fill="#ffffff" stroke="#1e293b" stroke-width="1.3"/>
+      <polygon points="${cx - 2.5},${cy + 24} ${cx + 2.5},${cy + 24} ${cx + 3.5},${cy + 35} ${cx},${cy + 38} ${cx - 3.5},${cy + 35}" fill="#ef4444"/>
+
+      <!-- Ears & Face -->
+      <circle cx="${cx - 18.5}" cy="${cy + 1}" r="3.8" fill="#fcd34d" stroke="#d97706" stroke-width="1.1"/>
+      <circle cx="${cx + 18.5}" cy="${cy + 1}" r="3.8" fill="#fcd34d" stroke="#d97706" stroke-width="1.1"/>
+      <circle cx="${cx}" cy="${cy}" r="18.5" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+
+      <!-- Expressive Anime-Textbook Eyes, Cheeks & Smile -->
+      <ellipse cx="${cx - 6.8}" cy="${cy + 0.5}" rx="2.7" ry="3.2" fill="#1e293b"/>
+      <circle cx="${cx - 7.6}" cy="${cy - 0.7}" r="1" fill="#ffffff"/>
+      <ellipse cx="${cx + 6.8}" cy="${cy + 0.5}" rx="2.7" ry="3.2" fill="#1e293b"/>
+      <circle cx="${cx + 6}" cy="${cy - 0.7}" r="1" fill="#ffffff"/>
+      <ellipse cx="${cx - 11.5}" cy="${cy + 5.5}" rx="3.4" ry="2" fill="#fda4af" opacity="0.75"/>
+      <ellipse cx="${cx + 11.5}" cy="${cy + 5.5}" rx="3.4" ry="2" fill="#fda4af" opacity="0.75"/>
+      <path d="M${cx - 5.5} ${cy + 7.5} Q${cx} ${cy + 13} ${cx + 5.5} ${cy + 7.5}" stroke="#dc2626" stroke-width="2" fill="none" stroke-linecap="round"/>
+
+      <!-- Front Hair Bangs -->
+      ${frontHair}
+      <!-- Small Name Tag Pill beneath character -->
+      <rect x="${cx - 18}" y="${cy + 34}" width="36" height="11" rx="5.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="${cx}" y="${cy + 42.2}" text-anchor="middle" font-family="Arial, sans-serif" font-size="7.8" font-weight="bold" fill="#334155">${escSvg(
+        speakerName.slice(0, 8)
+      )}</text>
     </g>
   `;
 }
 
 /**
  * Generates a vibrant, textbook-grade comic Speech-Bubble Dialogue SVG
- * featuring detailed multi-layer characters, sunny courtyard backdrop, and crisp vector text.
+ * featuring unified primary student characters, name badges, and crisp vector speech bubbles.
  */
 export function buildSpeechBubbleSvg(bubble: SpeechBubbleVisual): string {
   const hasTwo = Boolean(bubble.speakerRight);
-  const leftText = bubble.blankSide === "left" ? "" : bubble.bubbleLeft || "";
-  const rightText = bubble.blankSide === "right" ? "" : bubble.bubbleRight || "";
+  const rawLeft = bubble.bubbleLeft || "";
+  const rawRight = bubble.bubbleRight || "";
+  const leftText = bubble.blankSide === "left" ? "" : rawLeft;
+  const rightText = bubble.blankSide === "right" ? "" : rawRight;
+
+  const leftExpectsQuestion = rawLeft.trim().endsWith("?");
+  const rightExpectsQuestion = rawRight.trim().endsWith("?");
 
   const renderBubble = (
     x: number,
@@ -603,21 +671,23 @@ export function buildSpeechBubbleSvg(bubble: SpeechBubbleVisual): string {
     text: string,
     tailX: number,
     tailY: number,
-    isBlank: boolean
+    isBlank: boolean,
+    isQuestionBlank: boolean
   ) => {
     const stroke = isBlank ? "#2563eb" : "#334155";
     const dash = isBlank ? 'stroke-dasharray="4 3"' : "";
     const fill = isBlank ? "#eff6ff" : "#ffffff";
-    const clipped = text.length > 21 ? text.slice(0, 20) + "…" : text;
+    const clipped = text.length > 23 ? text.slice(0, 22) + "…" : text;
+    const blankPlaceholder = isQuestionBlank ? "_______ ?" : "_________";
     return `
       <g>
-        <rect x="${x}" y="${y}" width="${w}" height="32" rx="11" fill="${fill}" stroke="${stroke}" stroke-width="1.8" ${dash}/>
-        <polygon points="${x + w / 2 - 5},${y + 32} ${x + w / 2 + 5},${y + 32} ${tailX},${tailY}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
-        <line x1="${x + w / 2 - 4}" y1="${y + 32}" x2="${x + w / 2 + 4}" y2="${y + 32}" stroke="${fill}" stroke-width="2.5"/>
+        <rect x="${x}" y="${y}" width="${w}" height="31" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="1.8" ${dash}/>
+        <polygon points="${x + w / 2 - 5},${y + 31} ${x + w / 2 + 5},${y + 31} ${tailX},${tailY}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <line x1="${x + w / 2 - 4}" y1="${y + 31}" x2="${x + w / 2 + 4}" y2="${y + 31}" stroke="${fill}" stroke-width="2.5"/>
         ${
           isBlank
-            ? `<text x="${x + w / 2}" y="${y + 21}" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="#2563eb">?  _____</text>`
-            : `<text x="${x + w / 2}" y="${y + 20}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.8" font-weight="bold" fill="#0f172a">${escSvg(
+            ? `<text x="${x + w / 2}" y="${y + 20}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="#2563eb">${blankPlaceholder}</text>`
+            : `<text x="${x + w / 2}" y="${y + 19.5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.2" font-weight="bold" fill="#0f172a">${escSvg(
                 clipped
               )}</text>`
         }
@@ -625,28 +695,55 @@ export function buildSpeechBubbleSvg(bubble: SpeechBubbleVisual): string {
     `;
   };
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 124" width="232" height="124">
-    <rect x="2" y="2" width="228" height="120" rx="16" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.8"/>
-    <path d="M2 94 Q60 86 118 93 T230 91 L230 108 Q230 122 214 122 L18 122 Q2 122 2 108 Z" fill="#bbf7d0"/>
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 128" width="248" height="128">
+    <rect x="3" y="3" width="242" height="122" rx="16" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.8"/>
+    <path d="M4 95 Q65 88 124 94 T244 92 L244 110 Q244 124 228 124 L20 124 Q4 124 4 110 Z" fill="#bbf7d0"/>
     ${
       hasTwo
         ? `
-          ${drawRichCharacter(58, 76, bubble.speakerLeft, "#3b82f6")}
-          ${drawRichCharacter(174, 76, bubble.speakerRight || "Mai", "#ec4899")}
+          ${drawUnifiedStudent(64, 79, bubble.speakerLeft, "left")}
+          ${drawUnifiedStudent(184, 79, bubble.speakerRight || "Mai", "right")}
           ${
             bubble.bubbleLeft || bubble.blankSide === "left"
-              ? renderBubble(8, 8, 104, leftText, 56, 49, bubble.blankSide === "left")
+              ? renderBubble(
+                  10,
+                  9,
+                  110,
+                  leftText,
+                  62,
+                  50,
+                  bubble.blankSide === "left",
+                  leftExpectsQuestion
+                )
               : ""
           }
           ${
             bubble.bubbleRight || bubble.blankSide === "right"
-              ? renderBubble(120, 8, 104, rightText, 172, 49, bubble.blankSide === "right")
+              ? renderBubble(
+                  128,
+                  9,
+                  110,
+                  rightText,
+                  182,
+                  50,
+                  bubble.blankSide === "right",
+                  rightExpectsQuestion
+                )
               : ""
           }
         `
         : `
-          ${drawRichCharacter(68, 76, bubble.speakerLeft, "#3b82f6")}
-          ${renderBubble(102, 16, 118, leftText, 92, 54, bubble.blankSide === "left")}
+          ${drawUnifiedStudent(72, 79, bubble.speakerLeft, "left")}
+          ${renderBubble(
+            110,
+            16,
+            124,
+            leftText,
+            96,
+            54,
+            bubble.blankSide === "left",
+            leftExpectsQuestion
+          )}
         `
     }
   </svg>`;
