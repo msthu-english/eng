@@ -443,11 +443,23 @@ function buildSingleExercise(ctx: {
       const scriptLines: string[] = [];
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const isMatch = idx % 2 === 0 || rng() > 0.45;
+        const vRoot = v.word.toLowerCase().replace(/s$/, "");
         const alt =
-          poolVocab.find((other) => other.word !== v.word && other.category === v.category) ||
-          poolVocab[(idx + 2) % poolVocab.length] ||
+          poolVocab.find(
+            (other) =>
+              other.visualKey !== v.visualKey &&
+              other.word.toLowerCase().replace(/s$/, "") !== vRoot &&
+              other.category === v.category
+          ) ||
+          poolVocab.find(
+            (other) =>
+              other.visualKey !== v.visualKey &&
+              other.word.toLowerCase().replace(/s$/, "") !== vRoot
+          ) ||
           v;
         const spokenVocab = isMatch ? v : alt;
+        const actualMatch =
+          spokenVocab.word.toLowerCase().replace(/s$/, "") === vRoot;
         const line =
           grade <= 2
             ? `It is ${withArticle(spokenVocab.word)}.`
@@ -461,8 +473,8 @@ function buildSingleExercise(ctx: {
           imagePrompt: v.imagePrompt || v.word,
           listeningScriptLine: line,
           speakerVoice: idx % 2 === 0 ? "girl" : "boy",
-          answer: isMatch ? "✓" : "✗",
-          explanation: isMatch
+          answer: actualMatch ? "✓" : "✗",
+          explanation: actualMatch
             ? `Audio nói "${spokenVocab.word}" khớp với tranh.`
             : `Audio nói "${spokenVocab.word}", khác với tranh "${v.word}".`,
           level: "nhan-biet",
@@ -922,9 +934,16 @@ function buildSingleExercise(ctx: {
       const chosen = pickCycle(poolVocab, 5);
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const isCorrect = idx % 2 === 0;
-        const other = poolVocab[(idx + 2) % poolVocab.length] || v;
-        const shownVocab = isCorrect ? v : other.word === v.word ? v : other;
-        const actualCorrect = shownVocab.word === v.word;
+        const vRoot = v.word.toLowerCase().replace(/s$/, "");
+        const other =
+          poolVocab.find(
+            (o) =>
+              o.visualKey !== v.visualKey &&
+              o.word.toLowerCase().replace(/s$/, "") !== vRoot
+          ) || v;
+        const shownVocab = isCorrect ? v : other;
+        const actualCorrect =
+          shownVocab.word.toLowerCase().replace(/s$/, "") === vRoot;
         return {
           id: uid(),
           number: idx + 1,
@@ -1064,7 +1083,6 @@ function buildSingleExercise(ctx: {
               friendChar,
               grade
             ),
-            visualKey: v.visualKey,
             answer: actualTrue ? "True" : "False",
             level: "thong-hieu" as const,
           };
@@ -1247,39 +1265,54 @@ function buildSingleExercise(ctx: {
     }
 
     case "translate-vi-en": {
-      const pats = pickCycle(poolPatterns, 4);
       const items: QuestionItem[] = [];
-      pats.forEach((p, idx) => {
+
+      // First try pattern sentences ONLY when we can match an exact 100%-aligned visualKey
+      for (const p of poolPatterns.slice(0, 4)) {
+        if (items.length >= 3) break;
         const partsVi = p.exampleVi.split(/\s+-\s+/);
         const viSentence = partsVi.length > 1 ? partsVi[1] : p.exampleVi;
         const enSentence = partsVi.length > 1 ? p.answer : `${p.question} ${p.answer}`;
-        const matchedVocab =
-          poolVocab.find((v) =>
-            enSentence.toLowerCase().includes(v.word.toLowerCase())
-          ) || poolVocab[idx % poolVocab.length];
 
-        items.push({
-          id: uid(),
-          number: idx + 1,
-          prompt: viSentence,
-          visualKey: p.visualKey || matchedVocab?.visualKey,
-          imagePrompt: matchedVocab?.imagePrompt || matchedVocab?.word,
-          answer: enSentence,
-          level: "van-dung",
+        const exactVocab = poolVocab.find((v) => {
+          const esc = v.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          return new RegExp(`\\b${esc}\\b`, "i").test(enSentence);
         });
-      });
 
-      while (items.length < 6 && poolVocab.length > 0) {
-        const v = poolVocab[items.length % poolVocab.length];
-        items.push({
-          id: uid(),
-          number: items.length + 1,
-          prompt: `Đây là ${v.meaningVi}.`,
-          visualKey: v.visualKey,
-          imagePrompt: v.imagePrompt || v.word,
-          answer: `This is ${withArticle(v.word)}.`,
-          level: "van-dung",
-        });
+        const inferredKey =
+          p.visualKey ||
+          exactVocab?.visualKey ||
+          inferDialogueVisualKey(enSentence);
+
+        if (inferredKey) {
+          items.push({
+            id: uid(),
+            number: items.length + 1,
+            prompt: viSentence,
+            visualKey: inferredKey,
+            imagePrompt: exactVocab?.imagePrompt || enSentence,
+            answer: enSentence,
+            level: "van-dung",
+          });
+        }
+      }
+
+      // Fill remaining items directly from concrete unit vocabulary so picture & sentence match 100%!
+      let vCursor = 0;
+      while (items.length < 6 && vCursor < poolVocab.length) {
+        const v = poolVocab[vCursor++];
+        const pair = makeAlignedViEnPair(v, grade);
+        if (!items.some((existing) => existing.prompt === pair.vi)) {
+          items.push({
+            id: uid(),
+            number: items.length + 1,
+            prompt: pair.vi,
+            visualKey: v.visualKey,
+            imagePrompt: v.imagePrompt || v.word,
+            answer: pair.en,
+            level: "van-dung",
+          });
+        }
       }
 
       return {
@@ -1299,15 +1332,14 @@ function buildSingleExercise(ctx: {
       const totalCues = grade <= 2 ? 6 : 8;
       const chosenVocab = pickCycle(poolVocab, totalCues);
       const items: QuestionItem[] = chosenVocab.map((v, idx) => {
-        const pat = poolPatterns[idx % Math.max(1, poolPatterns.length)];
-        const usePat = idx % 2 === 0 && pat;
+        const qa = makeAlignedSpeakingPromptForVocab(v, grade);
         return {
           id: uid(),
           number: idx + 1,
-          prompt: usePat ? pat.question : `What is this / What can you see?`,
+          prompt: qa.question,
           visualKey: v.visualKey,
           imagePrompt: v.imagePrompt || v.word,
-          answer: usePat ? pat.answer : `It's ${withArticle(v.word)}.`,
+          answer: qa.answer,
           level: "van-dung",
         };
       });
@@ -1327,6 +1359,141 @@ function buildSingleExercise(ctx: {
 
     default:
       return null;
+  }
+}
+
+function inferDialogueVisualKey(sentence: string): string | null {
+  const s = sentence.toLowerCase();
+  if (/\b(how old|years old)\b/.test(s)) return "birthday_candles";
+  if (/\b(how are you|fine|thank you)\b/.test(s)) return "fine_thumbs_up";
+  if (/\b(what's your name|my name|i'm )\b/.test(s)) return "name_badge";
+  if (/\b(hello|hi|goodbye|bye|nice to meet)\b/.test(s)) return "hello_wave";
+  if (/\b(what time|o'clock)\b/.test(s)) return "clock_seven";
+  if (/\b(weather|sunny|rainy|cloudy|windy)\b/.test(s)) return "weather_sunny";
+  if (/\b(viet nam|vietnam|vietnamese)\b/.test(s)) return "flag_vietnam";
+  if (/\b(australia|australian)\b/.test(s)) return "flag_australia";
+  if (/\b(america|american|usa)\b/.test(s)) return "flag_america";
+  if (/\b(britain|uk|english)\b/.test(s)) return "flag_britain";
+  if (/\b(japan|japanese)\b/.test(s)) return "flag_japan";
+  return null;
+}
+
+function makeAlignedViEnPair(
+  v: VocabItem,
+  grade: GradeLevel
+): { vi: string; en: string } {
+  const w = v.word;
+  switch (v.category) {
+    case "hobbies_sports":
+      return /^(play|go|do|read|ride|fly|watch|listen|collect|make)\b/i.test(w)
+        ? { vi: `Mình thích ${v.meaningVi}.`, en: `I like to ${w}.` }
+        : { vi: `Mình thích ${v.meaningVi}.`, en: `I like ${w}.` };
+    case "food_drink":
+      return {
+        vi: `Mình muốn một ít ${v.meaningVi}.`,
+        en: `I would like some ${w}.`,
+      };
+    case "jobs":
+      return {
+        vi: `Cô ấy là ${v.meaningVi}.`,
+        en: `She is ${withArticle(w)}.`,
+      };
+    case "weather":
+      return {
+        vi: `Hôm nay trời ${v.meaningVi}.`,
+        en: `It is ${w} today.`,
+      };
+    case "animals":
+      return {
+        vi: `Mình nhìn thấy ${v.meaningVi}.`,
+        en: `I can see ${withArticle(w)}.`,
+      };
+    case "colours":
+      return {
+        vi: `Mình thích ${v.meaningVi}.`,
+        en: `I like ${w}.`,
+      };
+    case "family":
+      return {
+        vi: `Đây là ${v.meaningVi} của mình.`,
+        en: `This is my ${w}.`,
+      };
+    default:
+      return grade <= 2
+        ? { vi: `Đây là ${v.meaningVi}.`, en: `This is ${withArticle(w)}.` }
+        : { vi: `Mình có ${v.meaningVi}.`, en: `I have ${withArticle(w)}.` };
+  }
+}
+
+function makeAlignedSpeakingPromptForVocab(
+  v: VocabItem,
+  grade: GradeLevel
+): { question: string; answer: string } {
+  const w = v.word;
+  switch (v.category) {
+    case "animals":
+      return {
+        question: grade <= 2 ? "What animal is this?" : `What animal is this? Do you like it?`,
+        answer:
+          grade <= 2
+            ? `It's ${withArticle(w)}.`
+            : `It's ${withArticle(w)}. Yes, I do.`,
+      };
+    case "food_drink":
+      return {
+        question: grade <= 2 ? "What food/drink is this?" : `Would you like some ${w}?`,
+        answer: grade <= 2 ? `It's ${w}.` : `Yes, please. I like ${w}.`,
+      };
+    case "hobbies_sports":
+    case "actions":
+    case "daily_routines":
+      return {
+        question: "What activity is this? / Do you do this every week?",
+        answer: /^(play|go|do|read|ride|fly|watch|listen|clean|wash|brush|get)\b/i.test(w)
+          ? `It's "${w}". Yes, I do.`
+          : `It's ${w}. Yes, I like it.`,
+      };
+    case "jobs":
+      return {
+        question: "What is his/her job?",
+        answer: `He/She is ${withArticle(w)}.`,
+      };
+    case "weather":
+      return {
+        question: "What's the weather like in this picture?",
+        answer: `It's ${w}.`,
+      };
+    case "places":
+    case "rooms_house":
+      return {
+        question: "What place / room / thing is this?",
+        answer: `It's ${withArticle(w)}.`,
+      };
+    case "colours":
+      return {
+        question: "What colour is this?",
+        answer: `It's ${w}.`,
+      };
+    case "numbers":
+      return {
+        question: "What number is this?",
+        answer: `It's number ${w}.`,
+      };
+    case "countries":
+      return {
+        question: "Which country / nationality is this?",
+        answer: `It's ${w}.`,
+      };
+    case "health":
+      return {
+        question: "What's the matter with him/her?",
+        answer: `He/She has ${w}.`,
+      };
+    default:
+      return {
+        question: grade <= 2 ? "What's this?" : "What is this in the picture?",
+        answer: `It's ${withArticle(w)}.`,
+      };
   }
 }
 

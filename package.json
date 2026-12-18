@@ -23,6 +23,8 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@iconify-json/fluent-emoji-flat": "^1.2.6",
+    "@iconify-json/noto": "^1.2.10",
     "@tailwindcss/postcss": "^4.1.7",
     "@types/node": "^22.15.18",
     "@types/qrcode": "^1.5.5",
