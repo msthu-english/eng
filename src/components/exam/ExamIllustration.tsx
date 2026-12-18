@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react";
 import {
   buildSpeechBubbleSvg,
   buildVocabSvg,
+  resolveStaticCartoonWebpUrl,
   svgToDataUri,
 } from "@/lib/media/svg-clipart";
 import type { QuestionItem } from "@/types/exam";
@@ -31,7 +32,8 @@ export function ExamIllustration({
     src = svgToDataUri(buildSpeechBubbleSvg(item.speechBubble));
     isWideBubble = true;
   } else if (item.visualKey) {
-    src = svgToDataUri(buildVocabSvg(item.visualKey));
+    const preRenderedCartoon = resolveStaticCartoonWebpUrl(item.visualKey);
+    src = preRenderedCartoon || svgToDataUri(buildVocabSvg(item.visualKey));
   }
 
   if (!src) return null;
@@ -39,14 +41,14 @@ export function ExamIllustration({
   return (
     <div
       className={`relative inline-flex items-center justify-center group select-none ${
-        isWideBubble ? "w-44 h-24" : sizeClass
+        isWideBubble ? "w-48 h-25" : sizeClass
       }`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
         alt="illustration"
-        className="w-full h-full object-contain rounded-lg"
+        className="w-full h-full object-contain rounded-xl"
       />
       {editMode && onRequestComfyRender && item.visualKey && (
         <button

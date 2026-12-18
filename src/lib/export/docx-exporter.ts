@@ -15,7 +15,11 @@ import {
   TextRun,
   WidthType,
 } from "docx";
-import { buildSpeechBubbleSvg, buildVocabSvg } from "@/lib/media/svg-clipart";
+import {
+  buildSpeechBubbleSvg,
+  buildVocabSvg,
+  resolveStaticCartoonWebpUrl,
+} from "@/lib/media/svg-clipart";
 import type { ExamExercise, GeneratedExam, QuestionItem } from "@/types/exam";
 
 function base64ToBytes(b64: string): Uint8Array {
@@ -32,13 +36,81 @@ const FALLBACK_PNG_1X1 = base64ToBytes(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII="
 );
 
-function buildItemImageRun(item: QuestionItem, width = 84, height = 78): ImageRun | null {
+async function fetchWebpAsPngBytes(webpUrl: string): Promise<Uint8Array | null> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return null;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || 256;
+        canvas.height = img.naturalHeight || 256;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        const dataUrl = canvas.toDataURL("image/png");
+        const b64 = dataUrl.slice("data:image/png;base64,".length);
+        resolve(base64ToBytes(b64));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = webpUrl;
+  });
+}
+
+async function preloadExamWebpPngMap(
+  exam: GeneratedExam
+): Promise<Map<string, Uint8Array>> {
+  const map = new Map<string, Uint8Array>();
+  const keys = new Set<string>();
+  for (const ex of exam.exercises) {
+    for (const it of ex.items) {
+      if (it.visualKey && !it.imageUrl) keys.add(it.visualKey);
+    }
+  }
+  await Promise.all(
+    Array.from(keys).map(async (vk) => {
+      const url = resolveStaticCartoonWebpUrl(vk);
+      if (url) {
+        const bytes = await fetchWebpAsPngBytes(url);
+        if (bytes) map.set(vk, bytes);
+      }
+    })
+  );
+  return map;
+}
+
+function buildItemImageRun(
+  item: QuestionItem,
+  width = 84,
+  height = 78,
+  preloadedPngs?: Map<string, Uint8Array>
+): ImageRun | null {
   // 1. If ComfyUI PNG data URL exists in browser cache
   if (item.imageUrl && item.imageUrl.startsWith("data:image/png;base64,")) {
     const b64 = item.imageUrl.slice("data:image/png;base64,".length);
     return new ImageRun({
       type: "png",
       data: base64ToBytes(b64),
+      transformation: { width, height },
+    });
+  }
+
+  // 1b. Pre-rendered static 2D textbook cartoon WebP converted to PNG
+  if (item.visualKey && preloadedPngs?.has(item.visualKey)) {
+    return new ImageRun({
+      type: "png",
+      data: preloadedPngs.get(item.visualKey)!,
       transformation: { width, height },
     });
   }
@@ -81,6 +153,7 @@ const THIN_BORDER = {
  */
 export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
   const credit = exam.branding.authorCredit || "Ms Thư - English";
+  const preloadedPngs = await preloadExamWebpPngMap(exam);
   const children: (Paragraph | Table)[] = [];
 
   // Top Header Box (School + Exam Title + Corner Credit + Student Info + Score Box)
@@ -218,7 +291,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
       );
     }
 
-    children.push(...renderExerciseToDocxBlocks(ex));
+    children.push(...renderExerciseToDocxBlocks(ex, preloadedPngs));
   }
 
   // Cheerful Footer Line
@@ -294,7 +367,10 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
   return Packer.toBlob(doc);
 }
 
-function renderExerciseToDocxBlocks(ex: ExamExercise): (Paragraph | Table)[] {
+function renderExerciseToDocxBlocks(
+  ex: ExamExercise,
+  preloadedPngs?: Map<string, Uint8Array>
+): (Paragraph | Table)[] {
   const blocks: (Paragraph | Table)[] = [];
 
   blocks.push(
@@ -498,7 +574,7 @@ function renderExerciseToDocxBlocks(ex: ExamExercise): (Paragraph | Table)[] {
           rows: [
             new TableRow({
               children: chunk.map((it) => {
-                const img = buildItemImageRun(it, 76, 70);
+                const img = buildItemImageRun(it, 76, 70, preloadedPngs);
                 const answerSlot =
                   ex.type === "listen-number" || ex.type === "listen-tick-cross"
                     ? "[       ]"
@@ -673,7 +749,7 @@ function renderExerciseToDocxBlocks(ex: ExamExercise): (Paragraph | Table)[] {
             ),
           }),
           ...ex.items.map((it) => {
-            const img = buildItemImageRun(it, 70, 64);
+            const img = buildItemImageRun(it, 70, 64, preloadedPngs);
             return new TableRow({
               children: [
                 new TableCell({
@@ -714,7 +790,7 @@ function renderExerciseToDocxBlocks(ex: ExamExercise): (Paragraph | Table)[] {
       ex.type === "speech-bubble" ||
       ex.type === "look-tick-cross" ||
       ex.type === "translate-vi-en"
-        ? buildItemImageRun(it, 74, 68)
+        ? buildItemImageRun(it, 74, 68, preloadedPngs)
         : null;
 
     if (img) {

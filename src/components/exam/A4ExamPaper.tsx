@@ -4,7 +4,11 @@ import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Clock, Star, Volume2 } from "lucide-react";
 import { ExamIllustration } from "@/components/exam/ExamIllustration";
-import { buildVocabSvg, svgToDataUri } from "@/lib/media/svg-clipart";
+import {
+  buildVocabSvg,
+  resolveStaticCartoonWebpUrl,
+  svgToDataUri,
+} from "@/lib/media/svg-clipart";
 import type {
   ExamExercise,
   GeneratedExam,
@@ -772,9 +776,12 @@ function renderExerciseItemsBody(
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={svgToDataUri(buildVocabSvg(v.visualKey || v.word))}
+                    src={
+                      resolveStaticCartoonWebpUrl(v.visualKey) ||
+                      svgToDataUri(buildVocabSvg(v.visualKey || v.word))
+                    }
                     alt={v.word}
-                    className="w-10 h-10 shrink-0"
+                    className="w-11 h-11 shrink-0 rounded-lg object-contain"
                   />
                   <div className="min-w-0">
                     <div className="font-extrabold text-blue-950 truncate">

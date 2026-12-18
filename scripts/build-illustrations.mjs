@@ -92,11 +92,11 @@ const EXACT_RULES = [
   { match: ["shape_star"], main: "star", theme: "studio" },
   { match: ["shape_heart"], main: "red-heart", theme: "studio" },
 
-  // 4. Clocks & Specific Times
-  { match: ["clock_6_15", "fifteen_minutes"], main: "three-oclock", badge: "alarm-clock", theme: "room" },
-  { match: ["clock_6_30"], main: "six-thirty", theme: "room" },
-  { match: ["clock_6_45"], main: "nine-oclock", badge: "alarm-clock", theme: "room" },
-  { match: ["clock_seven", "oclock", "clocks", "clock"], main: "seven-oclock", badge: "alarm-clock", theme: "room" },
+  // 4. Clocks & Specific Times (Precision Analog Teaching Clocks with shaded minute sectors!)
+  { match: ["clock_6_15", "fifteen_minutes"], main: "custom:clock_15", theme: "school" },
+  { match: ["clock_6_30"], main: "custom:clock_30", theme: "school" },
+  { match: ["clock_6_45"], main: "custom:clock_45", theme: "school" },
+  { match: ["clock_seven", "oclock", "clocks", "clock"], main: "custom:clock_00", theme: "school" },
 
   // 5. School Things & Subjects
   { match: ["set_square"], main: "triangular-ruler", theme: "school" },
@@ -254,7 +254,8 @@ const EXACT_RULES = [
   { match: ["taxi", "yellow_taxi"], main: "taxi", theme: "outdoor" },
   { match: ["family_car", "toy_car", "driving_toy_car"], main: "automobile", theme: "outdoor" },
   { match: ["truck", "blue_truck", "toy_truck", "van"], main: "delivery-truck", theme: "outdoor" },
-  { match: ["bike", "by_bicycle", "transport_bike", "kids_bike", "electric_bike", "ride_bike", "hobby_ride_bike", "ride_my_bike", "cycling"], main: "bicycle", theme: "outdoor" },
+  { match: ["ride_bike", "hobby_ride_bike", "ride_my_bike", "cycling", "by_bicycle"], main: "person-biking-light", theme: "outdoor" },
+  { match: ["bike", "transport_bike", "kids_bike", "electric_bike"], main: "bicycle", theme: "outdoor" },
   { match: ["motorbike", "transport_motorbike", "red_motorbike", "city_motorcycle"], main: "motorcycle", theme: "outdoor" },
   { match: ["kick_scooter"], main: "kick-scooter", theme: "outdoor" },
   { match: ["train", "toy_train", "transport_train", "train_station"], main: "locomotive", theme: "outdoor" },
@@ -399,7 +400,8 @@ const EXACT_RULES = [
   { match: ["brush_teeth"], main: "toothbrush", badge: "sparkles", theme: "room" },
   { match: ["wash_hands"], main: "soap", badge: "droplet", theme: "room" },
   { match: ["take_a_shower"], main: "shower", theme: "room" },
-  { match: ["have_breakfast", "routine_breakfast", "routine_dinner", "have_a_snack", "chore_set_table"], main: "fork-and-knife-with-plate", theme: "food" },
+  { match: ["have_breakfast", "routine_breakfast"], main: "cooking", badge: "glass-of-milk", theme: "food" },
+  { match: ["routine_dinner", "have_a_snack", "chore_set_table"], main: "fork-and-knife-with-plate", badge: "steaming-bowl", theme: "food" },
   { match: ["go_to_school", "routine_go_school"], main: "school", badge: "backpack", theme: "outdoor" },
   { match: ["routine_go_home"], main: "house-with-garden", theme: "outdoor" },
   { match: ["do_homework", "routine_do_homework", "reading_book", "hobby_read_books", "beach_read", "read_quietly", "tell_story"], main: "open-book", badge: "pencil", theme: "school" },
@@ -566,10 +568,29 @@ function resolveVisualRecipe(item) {
     }
   }
 
-  // 3. Days & Months calendar card
+  // 3. Days & Months -> Distinct per-day (T2..CN) and per-month (01..12) visual cards!
+  const DAY_INDEX = {
+    monday: "2", tuesday: "3", wednesday: "4", thursday: "5",
+    friday: "6", saturday: "7", sunday: "8",
+  };
+  for (const [dName, dCode] of Object.entries(DAY_INDEX)) {
+    if (tokens.has(dName)) {
+      return { theme: "school", main: `custom:day_${dCode}` };
+    }
+  }
+
+  const MONTH_INDEX = {
+    january: "1", february: "2", march: "3", april: "4",
+    may: "5", june: "6", july: "7", august: "8",
+    september: "9", october: "10", november: "11", december: "12",
+  };
+  for (const [mName, mCode] of Object.entries(MONTH_INDEX)) {
+    if (tokens.has(mName)) {
+      return { theme: "school", main: `custom:month_${mCode}` };
+    }
+  }
+
   if (
-    vk.startsWith("day_") ||
-    vk.startsWith("month_") ||
     vk.includes("week") ||
     vk.includes("calendar") ||
     vk.startsWith("freq_")

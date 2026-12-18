@@ -1,8 +1,79 @@
+import { COMFY_WEBP_KEYS } from "@/lib/media/comfy-pack-manifest.generated";
 import {
   FLUENT_SPRITE_BODIES,
   VISUAL_KEY_RECIPES,
 } from "@/lib/media/illustration-bank.generated";
 import type { SpeechBubbleVisual } from "@/types/exam";
+
+/**
+ * Returns the static URL to a pre-rendered ComfyUI 2D textbook cartoon .webp
+ * if available in public/illustrations/, automatically handling GitHub Pages /eng basePath.
+ */
+const WEBP_SYNONYM_MAP: Record<string, string> = {
+  hobby_ride_bike: "ride_bike",
+  ride_my_bike: "ride_bike",
+  cycling: "ride_bike",
+  by_bicycle: "ride_bike",
+  routine_breakfast: "have_breakfast",
+  routine_get_up: "get_up",
+  routine_wake_up: "get_up",
+  routine_go_school: "go_to_school",
+  walk_to_school: "go_to_school",
+  routine_go_bed: "go_to_bed",
+  action_sleeping: "go_to_bed",
+  have_a_rest: "go_to_bed",
+  hobby_read_books: "reading_book",
+  beach_read: "reading_book",
+  read_quietly: "reading_book",
+  hobby_listen_music: "listen_music",
+  watch_films: "watch_tv",
+  tv_cartoon: "watch_tv",
+  sport_badminton: "play_badminton",
+  badminton: "play_badminton",
+  football: "play_football",
+  sport_soccer: "play_football",
+  fly_a_kite: "fly_kite",
+  kite: "fly_kite",
+  toy_kite: "fly_kite",
+  colorful_kite: "fly_kite",
+  action_swim: "swimming",
+  skill_play_guitar: "play_guitar",
+  wooden_guitar: "play_guitar",
+  skill_play_keyboard: "play_piano",
+  action_cooking: "cooking",
+  action_cook: "cooking",
+  help_cooking: "cooking",
+  action_sing: "singing",
+  sing_merrily: "singing",
+  sing_beautifully: "singing",
+  action_sing_songs: "singing",
+  dance_campfire: "dancing",
+  chore_water_plants: "water_flowers",
+  grow_flowers: "water_flowers",
+  past_plant_flowers: "water_flowers",
+  routine_clean_room: "clean_floor",
+  action_cleaning: "clean_floor",
+};
+
+export function resolveStaticCartoonWebpUrl(visualKey?: string): string | null {
+  if (!visualKey) return null;
+  const clean = visualKey
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+  const mapped = COMFY_WEBP_KEYS.has(clean)
+    ? clean
+    : WEBP_SYNONYM_MAP[clean] && COMFY_WEBP_KEYS.has(WEBP_SYNONYM_MAP[clean])
+    ? WEBP_SYNONYM_MAP[clean]
+    : null;
+  if (!mapped) return null;
+  const prefix =
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/eng")
+      ? "/eng"
+      : "";
+  return `${prefix}/illustrations/${mapped}.webp`;
+}
 
 function escSvg(text: string): string {
   return text
@@ -90,6 +161,85 @@ function renderCustomVectorGraphic(customKey: string): string {
         )}</text>
         <circle cx="22" cy="24" r="4.5" fill="#facc15"/>
         <circle cx="108" cy="92" r="5" fill="#f472b6"/>
+      </g>
+    `;
+  }
+
+  // 2b. Distinct Month Tear-Off Calendar (01..12 with seasonal motif, zero English spelling!)
+  if (customKey.startsWith("custom:month_")) {
+    const m = Number(customKey.slice("custom:month_".length)) || 1;
+    const mm = m < 10 ? `0${m}` : String(m);
+    const headerColor =
+      m <= 3 ? "#ec4899" : m <= 6 ? "#f59e0b" : m <= 9 ? "#0284c7" : "#7c3aed";
+    return `
+      <g>
+        <rect x="25" y="22" width="80" height="76" rx="12" fill="#ffffff" stroke="#334155" stroke-width="2.3"/>
+        <path d="M25 34 Q25 22 37 22 L93 22 Q105 22 105 34 L105 44 L25 44 Z" fill="${headerColor}"/>
+        <rect x="40" y="16" width="6" height="14" rx="3" fill="#475569"/>
+        <rect x="84" y="16" width="6" height="14" rx="3" fill="#475569"/>
+        <text x="65" y="38" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#ffffff">MONTH</text>
+        <text x="65" y="81" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="32" font-weight="900" fill="${headerColor}">${mm}</text>
+      </g>
+    `;
+  }
+
+  // 2c. Distinct Day-of-Week 7-Column Planner Strip (highlights active slot 2..8 / Mon..Sun!)
+  if (customKey.startsWith("custom:day_")) {
+    const d = Number(customKey.slice("custom:day_".length)) || 2; // 2=Mon .. 8=Sun
+    const activeIdx = d - 2; // 0..6
+    const labels = ["2", "3", "4", "5", "6", "7", "CN"];
+    const cells = labels
+      .map((lb, idx) => {
+        const x = 16 + idx * 14;
+        const isAct = idx === activeIdx;
+        return `
+          <rect x="${x}" y="52" width="12.5" height="28" rx="3" fill="${
+            isAct ? "#ef4444" : "#f1f5f9"
+          }" stroke="${isAct ? "#991b1b" : "#cbd5e1"}" stroke-width="1.4"/>
+          <text x="${x + 6.2}" y="70" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="bold" fill="${
+            isAct ? "#ffffff" : "#475569"
+          }">${lb}</text>
+        `;
+      })
+      .join("");
+    return `
+      <g>
+        <rect x="11" y="26" width="108" height="66" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.2"/>
+        <rect x="11" y="26" width="108" height="19" rx="8" fill="#2563eb"/>
+        <circle cx="28" cy="35" r="3" fill="#ffffff"/><circle cx="102" cy="35" r="3" fill="#ffffff"/>
+        ${cells}
+      </g>
+    `;
+  }
+
+  // 2d. Analog Teaching Clocks (:00, :15, :30, :45 with colored pie sector!)
+  if (customKey.startsWith("custom:clock_")) {
+    const mins = customKey.slice("custom:clock_".length);
+    const pie =
+      mins === "15"
+        ? `<path d="M65 58 L65 26 A32 32 0 0 1 97 58 Z" fill="#86efac"/>`
+        : mins === "30"
+        ? `<path d="M65 58 L65 26 A32 32 0 0 1 65 90 Z" fill="#fde047"/>`
+        : mins === "45"
+        ? `<path d="M65 58 L65 26 A32 32 0 1 1 33 58 Z" fill="#f9a8d4"/>`
+        : "";
+    const minHand =
+      mins === "15"
+        ? `<line x1="65" y1="58" x2="89" y2="58" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>`
+        : mins === "30"
+        ? `<line x1="65" y1="58" x2="65" y2="83" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>`
+        : mins === "45"
+        ? `<line x1="65" y1="58" x2="41" y2="58" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>`
+        : `<line x1="65" y1="58" x2="65" y2="33" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>`;
+    return `
+      <g>
+        <circle cx="65" cy="58" r="35" fill="#ffffff" stroke="#1e3a8a" stroke-width="3.5"/>
+        ${pie}
+        <circle cx="65" cy="28" r="2" fill="#1e293b"/><circle cx="95" cy="58" r="2" fill="#1e293b"/>
+        <circle cx="65" cy="88" r="2" fill="#1e293b"/><circle cx="35" cy="58" r="2" fill="#1e293b"/>
+        <line x1="65" y1="58" x2="51" y2="70" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+        ${minHand}
+        <circle cx="65" cy="58" r="3.5" fill="#1e3a8a"/>
       </g>
     `;
   }
