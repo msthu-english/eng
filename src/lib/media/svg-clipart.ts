@@ -55,6 +55,68 @@ const WEBP_SYNONYM_MAP: Record<string, string> = {
   action_cleaning: "clean_floor",
 };
 
+export interface CharacterPortraitInfo {
+  url: string;
+  facesRightByDefault: boolean;
+}
+
+export function resolveCharacterPortrait(speakerName: string): CharacterPortraitInfo {
+  const s = (speakerName || "Ben").trim();
+  const prefix =
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/eng")
+      ? "/eng"
+      : "";
+
+  let charId = "boy_ben";
+  let facesRight = true;
+
+  if (/\b(ms|miss|mrs|mom|mother)\b/i.test(s)) {
+    charId = "teacher_ms";
+    facesRight = true;
+  } else if (/\b(mr|dad|father)\b/i.test(s)) {
+    charId = "teacher_mr";
+    facesRight = false;
+  } else if (/^(mai|mary)$/i.test(s)) {
+    charId = "girl_mai";
+    facesRight = true;
+  } else if (/^(lucy|amy|jill)$/i.test(s)) {
+    charId = "girl_lucy";
+    facesRight = true;
+  } else if (/^(linh|holly)$/i.test(s)) {
+    charId = "girl_linh";
+    facesRight = true;
+  } else if (/^(rosy)$/i.test(s)) {
+    charId = "girl_rosy";
+    facesRight = true;
+  } else if (/girl|she|grandma|sister|aunt/i.test(s)) {
+    const girls = ["girl_mai", "girl_lucy", "girl_linh", "girl_rosy"];
+    charId = girls[s.length % girls.length];
+    facesRight = true;
+  } else if (/^(nam|nick|max)$/i.test(s)) {
+    charId = "boy_nam";
+    facesRight = true;
+  } else if (/^(minh|leo|alfie)$/i.test(s)) {
+    charId = "boy_minh";
+    facesRight = true;
+  } else if (/^(tom|tim)$/i.test(s)) {
+    charId = "boy_tom";
+    facesRight = true;
+  } else if (/^(ben|bill|billy)$/i.test(s)) {
+    charId = "boy_ben";
+    facesRight = true;
+  } else {
+    const boys = ["boy_ben", "boy_nam", "boy_minh", "boy_tom"];
+    charId = boys[s.length % boys.length];
+    facesRight = true;
+  }
+
+  return {
+    url: `${prefix}/illustrations/chars/${charId}.webp`,
+    facesRightByDefault: facesRight,
+  };
+}
+
 export function resolveStaticCartoonWebpUrl(visualKey?: string): string | null {
   if (!visualKey) return null;
   const clean = visualKey

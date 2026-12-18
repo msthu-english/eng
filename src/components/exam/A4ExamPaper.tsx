@@ -6,6 +6,7 @@ import { Clock, Star, Volume2 } from "lucide-react";
 import { ExamIllustration } from "@/components/exam/ExamIllustration";
 import {
   buildVocabSvg,
+  resolveCharacterPortrait,
   resolveStaticCartoonWebpUrl,
   svgToDataUri,
 } from "@/lib/media/svg-clipart";
@@ -381,14 +382,19 @@ function renderExamHeader(
   if (theme === "vibrant-cards") {
     return (
       <div className="grid grid-cols-12 gap-2 items-center pb-2.5 border-b-2 border-indigo-100">
-        {/* Cute Mascot + Title */}
+        {/* Cute 2D Cartoon Student Mascot + Title */}
         <div className="col-span-6 flex items-center gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={svgToDataUri(buildVocabSvg("boy_hello"))}
-            alt="mascot"
-            className="w-14 h-14 shrink-0"
-          />
+          <div className="relative shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={resolveCharacterPortrait("Ben").url}
+              alt="mascot"
+              className="w-16 h-16 object-contain mix-blend-multiply"
+            />
+            <span className="absolute -top-1 -right-2 bg-white border border-slate-700 text-slate-900 font-black text-[9px] px-1.5 py-0.2 rounded-full shadow-2xs">
+              Hello!
+            </span>
+          </div>
           <div>
             {editMode ? (
               <input

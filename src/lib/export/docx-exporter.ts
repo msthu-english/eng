@@ -18,9 +18,15 @@ import {
 import {
   buildSpeechBubbleSvg,
   buildVocabSvg,
+  resolveCharacterPortrait,
   resolveStaticCartoonWebpUrl,
 } from "@/lib/media/svg-clipart";
-import type { ExamExercise, GeneratedExam, QuestionItem } from "@/types/exam";
+import type {
+  ExamExercise,
+  GeneratedExam,
+  QuestionItem,
+  SpeechBubbleVisual,
+} from "@/types/exam";
 
 function base64ToBytes(b64: string): Uint8Array {
   if (typeof atob === "function") {
@@ -68,25 +74,183 @@ async function fetchWebpAsPngBytes(webpUrl: string): Promise<Uint8Array | null> 
   });
 }
 
+function loadImageEl(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function renderSpeechBubbleCartoonPng(
+  bubble: SpeechBubbleVisual
+): Promise<Uint8Array | null> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return null;
+  }
+  const leftInfo = resolveCharacterPortrait(bubble.speakerLeft);
+  const rightInfo = bubble.speakerRight
+    ? resolveCharacterPortrait(bubble.speakerRight)
+    : null;
+
+  const [leftImg, rightImg] = await Promise.all([
+    loadImageEl(leftInfo.url),
+    rightInfo ? loadImageEl(rightInfo.url) : Promise.resolve(null),
+  ]);
+  if (!leftImg) return null;
+
+  const W = 440;
+  const H = 240;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, W - 4, H - 4);
+
+  const drawChar = (
+    img: HTMLImageElement,
+    cx: number,
+    flip: boolean,
+    name: string,
+    tagBg: string
+  ) => {
+    ctx.save();
+    ctx.translate(cx, 152);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(img, -62, -62, 124, 124);
+    ctx.restore();
+
+    ctx.fillStyle = tagBg;
+    ctx.fillRect(cx - 38, 212, 76, 22);
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 14px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(name, cx, 228);
+  };
+
+  drawChar(
+    leftImg,
+    110,
+    !leftInfo.facesRightByDefault,
+    bubble.speakerLeft,
+    "#eef2ff"
+  );
+  if (rightImg && rightInfo && bubble.speakerRight) {
+    drawChar(
+      rightImg,
+      330,
+      rightInfo.facesRightByDefault,
+      bubble.speakerRight,
+      "#fdf2f8"
+    );
+  }
+
+  const drawBubbleBox = (
+    bx: number,
+    by: number,
+    bw: number,
+    bh: number,
+    rawText: string,
+    isBlank: boolean
+  ) => {
+    ctx.save();
+    ctx.fillStyle = isBlank ? "#eff6ff" : "#ffffff";
+    ctx.strokeStyle = isBlank ? "#2563eb" : "#334155";
+    ctx.lineWidth = 3;
+    if (isBlank) ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = isBlank ? "#2563eb" : "#0f172a";
+    ctx.font = isBlank ? "bold 20px Arial, sans-serif" : "bold 16px Arial, sans-serif";
+    ctx.textAlign = "center";
+    const display = isBlank
+      ? rawText.trim().endsWith("?")
+        ? "_______ ?"
+        : "_________"
+      : rawText;
+
+    if (display.length <= 18) {
+      ctx.fillText(display, bx + bw / 2, by + bh / 2 + 6);
+    } else {
+      const words = display.split(/\s+/);
+      let l1 = "";
+      let idx = 0;
+      while (idx < words.length && (l1 + " " + words[idx]).trim().length <= 18) {
+        l1 = (l1 + " " + words[idx]).trim();
+        idx++;
+      }
+      const l2 = words.slice(idx).join(" ");
+      ctx.fillText(l1, bx + bw / 2, by + 26);
+      ctx.fillText(l2, bx + bw / 2, by + 48);
+    }
+    ctx.restore();
+  };
+
+  drawBubbleBox(
+    14,
+    12,
+    194,
+    64,
+    bubble.bubbleLeft || "",
+    bubble.blankSide === "left"
+  );
+  if (rightInfo) {
+    drawBubbleBox(
+      232,
+      12,
+      194,
+      64,
+      bubble.bubbleRight || "",
+      bubble.blankSide === "right"
+    );
+  }
+
+  const dataUrl = canvas.toDataURL("image/png");
+  return base64ToBytes(dataUrl.slice("data:image/png;base64,".length));
+}
+
 async function preloadExamWebpPngMap(
   exam: GeneratedExam
 ): Promise<Map<string, Uint8Array>> {
   const map = new Map<string, Uint8Array>();
   const keys = new Set<string>();
+  const bubbleTasks: Promise<void>[] = [];
+
   for (const ex of exam.exercises) {
     for (const it of ex.items) {
       if (it.visualKey && !it.imageUrl) keys.add(it.visualKey);
+      if (it.speechBubble && !it.imageUrl) {
+        const bKey = `bubble_${it.id}`;
+        bubbleTasks.push(
+          renderSpeechBubbleCartoonPng(it.speechBubble).then((bytes) => {
+            if (bytes) map.set(bKey, bytes);
+          })
+        );
+      }
     }
   }
-  await Promise.all(
-    Array.from(keys).map(async (vk) => {
+  await Promise.all([
+    ...bubbleTasks,
+    ...Array.from(keys).map(async (vk) => {
       const url = resolveStaticCartoonWebpUrl(vk);
       if (url) {
         const bytes = await fetchWebpAsPngBytes(url);
         if (bytes) map.set(vk, bytes);
       }
-    })
-  );
+    }),
+  ]);
   return map;
 }
 
@@ -117,6 +281,14 @@ function buildItemImageRun(
 
   // 2. If speech bubble dialogue visual
   if (item.speechBubble) {
+    const preBubble = preloadedPngs?.get(`bubble_${item.id}`);
+    if (preBubble) {
+      return new ImageRun({
+        type: "png",
+        data: preBubble,
+        transformation: { width: Math.round(width * 1.85), height: Math.round(height * 1.05) },
+      });
+    }
     const svgStr = buildSpeechBubbleSvg(item.speechBubble);
     return new ImageRun({
       type: "svg",
