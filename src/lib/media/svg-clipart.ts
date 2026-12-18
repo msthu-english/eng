@@ -664,6 +664,25 @@ export function buildSpeechBubbleSvg(bubble: SpeechBubbleVisual): string {
   const leftExpectsQuestion = rawLeft.trim().endsWith("?");
   const rightExpectsQuestion = rawRight.trim().endsWith("?");
 
+  const wrapTwoLines = (str: string): [string, string] => {
+    const clean = str.trim();
+    if (clean.length <= 17) return [clean, ""];
+    const words = clean.split(/\s+/);
+    let line1 = "";
+    let i = 0;
+    while (i < words.length && (line1 + " " + words[i]).trim().length <= 19) {
+      line1 = (line1 + " " + words[i]).trim();
+      i++;
+    }
+    if (!line1) {
+      line1 = clean.slice(0, 18);
+      const rest = clean.slice(18);
+      return [line1, rest.length > 20 ? rest.slice(0, 19) + "…" : rest];
+    }
+    const rest = words.slice(i).join(" ");
+    return [line1, rest.length > 21 ? rest.slice(0, 20) + "…" : rest];
+  };
+
   const renderBubble = (
     x: number,
     y: number,
@@ -677,18 +696,26 @@ export function buildSpeechBubbleSvg(bubble: SpeechBubbleVisual): string {
     const stroke = isBlank ? "#2563eb" : "#334155";
     const dash = isBlank ? 'stroke-dasharray="4 3"' : "";
     const fill = isBlank ? "#eff6ff" : "#ffffff";
-    const clipped = text.length > 23 ? text.slice(0, 22) + "…" : text;
+    const [l1, l2] = wrapTwoLines(text);
     const blankPlaceholder = isQuestionBlank ? "_______ ?" : "_________";
+    const h = 34;
     return `
       <g>
-        <rect x="${x}" y="${y}" width="${w}" height="31" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="1.8" ${dash}/>
-        <polygon points="${x + w / 2 - 5},${y + 31} ${x + w / 2 + 5},${y + 31} ${tailX},${tailY}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
-        <line x1="${x + w / 2 - 4}" y1="${y + 31}" x2="${x + w / 2 + 4}" y2="${y + 31}" stroke="${fill}" stroke-width="2.5"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="1.8" ${dash}/>
+        <polygon points="${x + w / 2 - 5},${y + h} ${x + w / 2 + 5},${y + h} ${tailX},${tailY}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <line x1="${x + w / 2 - 4}" y1="${y + h}" x2="${x + w / 2 + 4}" y2="${y + h}" stroke="${fill}" stroke-width="2.5"/>
         ${
           isBlank
-            ? `<text x="${x + w / 2}" y="${y + 20}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="#2563eb">${blankPlaceholder}</text>`
-            : `<text x="${x + w / 2}" y="${y + 19.5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.2" font-weight="bold" fill="#0f172a">${escSvg(
-                clipped
+            ? `<text x="${x + w / 2}" y="${y + 21.5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="#2563eb">${blankPlaceholder}</text>`
+            : l2
+            ? `<text x="${x + w / 2}" y="${y + 14.5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.3" font-weight="bold" fill="#0f172a">${escSvg(
+                l1
+              )}</text>
+               <text x="${x + w / 2}" y="${y + 26.5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.3" font-weight="bold" fill="#0f172a">${escSvg(
+                l2
+              )}</text>`
+            : `<text x="${x + w / 2}" y="${y + 21}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.2" font-weight="bold" fill="#0f172a">${escSvg(
+                l1
               )}</text>`
         }
       </g>
