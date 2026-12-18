@@ -8,6 +8,7 @@ import {
   getPresetExercises,
   getRecommendedTheme,
 } from "@/lib/generator/presets";
+import { VISUAL_KEY_RECIPES } from "@/lib/media/illustration-bank.generated";
 import type {
   BookSeriesMeta,
   CategorizeColumn,
@@ -339,6 +340,47 @@ function pickCycle<T>(arr: T[], count: number): T[] {
   return res;
 }
 
+/**
+ * Selects vocabulary items for picture-identification exercises ensuring:
+ * 1. Concrete, clearly picturable categories are preferred over abstract days/months/adverbs.
+ * 2. Every selected card within the same exercise has a DISTINCT rendered graphic (never two identical flags or calendars in one grid!).
+ */
+function pickDistinctVisualVocab(pool: VocabItem[], count: number): VocabItem[] {
+  if (pool.length === 0) return [];
+  const concrete = pool.filter(
+    (v) =>
+      v.category !== "time_days" &&
+      !(
+        v.category === "adjectives" &&
+        !/^(shape_|prep_|feeling_|color_|colour_)/.test(v.visualKey)
+      )
+  );
+  const ordered = [...concrete, ...pool.filter((v) => !concrete.includes(v))];
+
+  const chosen: VocabItem[] = [];
+  const usedGraphics = new Set<string>();
+
+  for (const v of ordered) {
+    if (chosen.length >= count) break;
+    const recipe = VISUAL_KEY_RECIPES[v.visualKey] || v.visualKey;
+    const mainGraphic = recipe.split("|").slice(1).join("|");
+    if (!usedGraphics.has(mainGraphic)) {
+      usedGraphics.add(mainGraphic);
+      chosen.push(v);
+    }
+  }
+
+  // Only fill remaining if unit had very few unique graphics
+  let idx = 0;
+  while (chosen.length < count && idx < ordered.length) {
+    const candidate = ordered[idx++];
+    if (!chosen.includes(candidate)) {
+      chosen.push(candidate);
+    }
+  }
+  return pickCycle(chosen, count);
+}
+
 function buildSingleExercise(ctx: {
   exNum: number;
   exType: ExerciseType;
@@ -386,7 +428,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "listen-number": {
-      const chosen = pickCycle(poolVocab, 5);
+      const chosen = pickDistinctVisualVocab(poolVocab, 5);
       const letters = ["a", "b", "c", "d", "e"];
       const spokenOrder = shuffleWithRng([0, 1, 2, 3, 4], rng);
       const orderForCard = new Array<number>(5);
@@ -439,7 +481,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "listen-tick-cross": {
-      const chosen = pickCycle(poolVocab, 5);
+      const chosen = pickDistinctVisualVocab(poolVocab, 5);
       const scriptLines: string[] = [];
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const isMatch = idx % 2 === 0 || rng() > 0.45;
@@ -531,7 +573,10 @@ function buildSingleExercise(ctx: {
 
     case "missing-letter": {
       const singleWords = poolVocab.filter((v) => v.word.length >= 3);
-      const chosen = pickCycle(singleWords.length ? singleWords : poolVocab, 5);
+      const chosen = pickDistinctVisualVocab(
+        singleWords.length ? singleWords : poolVocab,
+        5
+      );
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const { masked, missing } = maskOneLetter(v.word, grade <= 2 ? 0 : undefined);
         return {
@@ -559,7 +604,10 @@ function buildSingleExercise(ctx: {
 
     case "unscramble-letters": {
       const compactWords = poolVocab.filter((v) => !v.word.includes(" ") && v.word.length >= 3);
-      const chosen = pickCycle(compactWords.length >= 4 ? compactWords : poolVocab, 5);
+      const chosen = pickDistinctVisualVocab(
+        compactWords.length >= 4 ? compactWords : poolVocab,
+        5
+      );
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const clean = v.word.replace(/\s+/g, "");
         let letters = shuffleWithRng(clean.split(""), rng);
@@ -590,7 +638,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "look-write-word": {
-      const chosen = pickCycle(poolVocab, 6);
+      const chosen = pickDistinctVisualVocab(poolVocab, 6);
       const items: QuestionItem[] = chosen.map((v, idx) => ({
         id: uid(),
         number: idx + 1,
@@ -931,7 +979,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "look-tick-cross": {
-      const chosen = pickCycle(poolVocab, 5);
+      const chosen = pickDistinctVisualVocab(poolVocab, 5);
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const isCorrect = idx % 2 === 0;
         const vRoot = v.word.toLowerCase().replace(/s$/, "");
@@ -1330,7 +1378,7 @@ function buildSingleExercise(ctx: {
 
     case "speaking-cues": {
       const totalCues = grade <= 2 ? 6 : 8;
-      const chosenVocab = pickCycle(poolVocab, totalCues);
+      const chosenVocab = pickDistinctVisualVocab(poolVocab, totalCues);
       const items: QuestionItem[] = chosenVocab.map((v, idx) => {
         const qa = makeAlignedSpeakingPromptForVocab(v, grade);
         return {
@@ -1517,8 +1565,8 @@ function withArticle(word: string): string {
 
 function makeSimpleSentenceForVocab(v: VocabItem, grade: GradeLevel): string {
   const w = v.word;
-  if (/^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly|draw|cook|skip)\b/i.test(w)) {
-    return grade <= 2 ? `I can ${w}.` : `I like to ${w} in my free time.`;
+  if (/^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly|draw|cook|skip|clean|wash|water|brush|get|take|make|visit|collect|walk|plant)\b/i.test(w)) {
+    return grade <= 2 ? `I can ${w}.` : `I often ${w} at the weekend.`;
   }
   switch (v.category) {
     case "greetings":
@@ -1528,9 +1576,9 @@ function makeSimpleSentenceForVocab(v: VocabItem, grade: GradeLevel): string {
     case "numbers":
       return `I can see ${w} stars.`;
     case "hobbies_sports":
-      return /^(swimming|singing|dancing|drawing|reading|cooking|cycling|skipping)$/i.test(w)
-        ? `I like ${w}.`
-        : `I play ${w} with my friends.`;
+      return /^(swimming|singing|dancing|drawing|reading|cooking|cycling|skipping|painting|skating|running)$/i.test(w)
+        ? `I really like ${w}.`
+        : `Let's play ${w} together.`;
     case "jobs":
       return `She wants to be ${withArticle(w)}.`;
     case "weather":
@@ -1542,7 +1590,37 @@ function makeSimpleSentenceForVocab(v: VocabItem, grade: GradeLevel): string {
     case "animals":
       return `Look at ${withArticle(w)} at the zoo.`;
     case "clothes":
-      return `I am wearing ${withArticle(w)}.`;
+      return `She is wearing ${withArticle(w)}.`;
+    case "countries":
+      return /^(American|Australian|Japanese|Malaysian|Vietnamese|British)$/i.test(w)
+        ? `My new friend is ${w}.`
+        : `My friend is from ${w}.`;
+    case "places":
+      return `Let's go to the ${w}.`;
+    case "nature":
+      return `We can see ${withArticle(w)}.`;
+    case "transport":
+      return /^by\s+/i.test(w) || /^on foot$/i.test(w)
+        ? `I go to school ${w}.`
+        : `I go there by ${w}.`;
+    case "time_days":
+      return /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/i.test(w)
+        ? `We have English on ${w}.`
+        : /^(January|February|March|April|May|June|July|August|September|October|November|December)$/i.test(w)
+        ? `My birthday is in ${w}.`
+        : `I get up early ${w}.`;
+    case "health":
+      return `He has ${withArticle(w)}.`;
+    case "festivals":
+      return `We love ${w}.`;
+    case "adjectives":
+      return `It is very ${w}.`;
+    case "rooms_house":
+      return /^(living room|bedroom|kitchen|bathroom|dining room|garden|yard)$/i.test(w)
+        ? `She is in the ${w}.`
+        : `There is ${withArticle(w)} in the room.`;
+    case "body_parts":
+      return `Touch your ${w}!`;
     default:
       return grade <= 2 ? `This is ${withArticle(w)}.` : `I have ${withArticle(w)}.`;
   }
