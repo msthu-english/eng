@@ -1,4 +1,4 @@
-import { COMFY_WEBP_KEYS } from "@/lib/media/comfy-pack-manifest.generated";
+import { COMFY_WEBP_ALIASES, COMFY_WEBP_KEYS } from "@/lib/media/comfy-pack-manifest.generated";
 import {
   FLUENT_SPRITE_BODIES,
   VISUAL_KEY_RECIPES,
@@ -125,6 +125,8 @@ export function resolveStaticCartoonWebpUrl(visualKey?: string): string | null {
     .replace(/^_|_$/g, "");
   const mapped = COMFY_WEBP_KEYS.has(clean)
     ? clean
+    : COMFY_WEBP_ALIASES[clean]
+    ? COMFY_WEBP_ALIASES[clean]
     : WEBP_SYNONYM_MAP[clean] && COMFY_WEBP_KEYS.has(WEBP_SYNONYM_MAP[clean])
     ? WEBP_SYNONYM_MAP[clean]
     : null;

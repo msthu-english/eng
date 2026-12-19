@@ -414,6 +414,8 @@ function buildSingleExercise(ctx: {
   rng: () => number;
 }): ExamExercise | null {
   const { exNum, exType, color, grade, density, bookId, units, poolVocab, poolPatterns, chars, rng } = ctx;
+  // Tuổi nhân vật đã có ở câu mở đầu, thêm "years old" sẽ tự mâu thuẫn
+  const storyVocab = poolVocab.filter((v) => v.word.toLowerCase() !== "years old");
   const uid = () => `q-${exNum}-${Math.random().toString(36).slice(2, 7)}`;
   const pickCount = (std: number, ext: number, inten: number) =>
     density === "intensive" ? inten : density === "extended" ? ext : std;
@@ -1147,7 +1149,7 @@ function buildSingleExercise(ctx: {
     case "reading-cloze": {
       const mainChar = chars[0]?.name || "Mai";
       const friendChar = chars[1]?.name || "Nam";
-      const chosen = pickCycle(poolVocab, pickCount(5, 7, 9));
+      const chosen = pickCycle(storyVocab, pickCount(5, 7, 9));
       const age = grade + 5;
 
       const sentences = chosen.map((v, idx) => {
@@ -1189,16 +1191,17 @@ function buildSingleExercise(ctx: {
       const mainChar = chars[0]?.name || "Mai";
       const friendChar = chars[1]?.name || "Ben";
       const age = grade + 5;
-      const chosen = pickCycle(poolVocab, pickCount(4, 7, 9));
-      const notInPassage = poolVocab.filter(
-        (o) => !chosen.some((c) => c.word.toLowerCase() === o.word.toLowerCase())
-      );
+      const chosen = pickCycle(storyVocab, pickCount(4, 7, 9));
       const factSentences = chosen.map((v) =>
         makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
       );
       const passage = `${mainChar} is ${age} years old. ${factSentences.join(
         " "
       )} At school, ${mainChar} and ${friendChar} always study and play together.`;
+      const notInPassage = storyVocab.filter(
+        (o) =>
+          !passage.includes(makeNarrativeSentenceForVocab(o, mainChar, friendChar, grade))
+      );
 
       const items: QuestionItem[] = [
         {
@@ -1211,7 +1214,7 @@ function buildSingleExercise(ctx: {
         ...chosen.map((v, idx) => {
           const isTrue = idx % 2 === 0;
           // Câu sai phải lấy từ không xuất hiện trong bài đọc
-          const wrongVocab = notInPassage[idx % Math.max(1, notInPassage.length)] || v;
+          const wrongVocab = notInPassage[Math.floor(idx / 2) % Math.max(1, notInPassage.length)] || v;
           const usedVocab = isTrue ? v : wrongVocab;
           const actualTrue = usedVocab.word === v.word;
           return {
@@ -1248,7 +1251,7 @@ function buildSingleExercise(ctx: {
       const friendChar = chars[0]?.name || "Lucy";
       const age = grade + 5;
       const chosenCount = pickCount(4, 6, 8);
-      const chosen = pickCycle(poolVocab, chosenCount);
+      const chosen = pickCycle(storyVocab, chosenCount);
       const sents = chosen.map((v) =>
         makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
       );
@@ -1260,7 +1263,7 @@ function buildSingleExercise(ctx: {
         // Lựa chọn sai không được có mặt trong bài đọc
         const others = [
           ...new Set([
-            ...poolVocab.map((o) => o.word),
+            ...storyVocab.map((o) => o.word),
             "notebook",
             "umbrella",
             "bicycle",
@@ -1554,6 +1557,9 @@ function makeAlignedSpeakingPromptForVocab(
   grade: GradeLevel
 ): { question: string; answer: string } {
   const w = v.word;
+  if (w.toLowerCase() === "years old") {
+    return { question: "How old are you?", answer: `I'm ${grade + 5} years old.` };
+  }
   switch (v.category) {
     case "animals":
       return {

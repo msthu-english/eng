@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Clock, Star, Volume2 } from "lucide-react";
+import { Clock, Volume2 } from "lucide-react";
 import { ExamIllustration } from "@/components/exam/ExamIllustration";
 import {
   buildVocabSvg,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/media/svg-clipart";
 import type {
   ExamExercise,
+  ExerciseType,
   GeneratedExam,
   QuestionItem,
 } from "@/types/exam";
@@ -27,6 +28,98 @@ interface A4ExamPaperProps {
   onRequestExerciseAudio?: (exercise: ExamExercise) => void;
 }
 
+/** Bài có tranh hoặc bảng cần trọn bề ngang trang. */
+const WIDE_TYPES = new Set<ExerciseType>([
+  "unit-theory",
+  "listen-number",
+  "listen-tick-cross",
+  "missing-letter",
+  "unscramble-letters",
+  "look-write-word",
+  "word-categorize",
+  "speaking-cues",
+  "speech-bubble",
+  "translate-vi-en",
+]);
+
+const PICTURE_GRID_TYPES = new Set<ExerciseType>([
+  "listen-number",
+  "listen-tick-cross",
+  "missing-letter",
+  "unscramble-letters",
+  "look-write-word",
+]);
+
+/** Hai bài hẹp đứng cạnh nhau thì chia đôi trang; bài hẹp lẻ loi được giãn hết trang. */
+function findWideExercises(exercises: ExamExercise[]): Set<string> {
+  const wide = new Set<string>();
+  for (let i = 0; i < exercises.length; i++) {
+    const ex = exercises[i];
+    const next = exercises[i + 1];
+    if (needsFullWidth(ex)) {
+      wide.add(ex.id);
+    } else if (next && !needsFullWidth(next)) {
+      i++;
+    } else {
+      wide.add(ex.id);
+    }
+  }
+  return wide;
+}
+
+function needsFullWidth(ex: ExamExercise): boolean {
+  return WIDE_TYPES.has(ex.type) || (ex.readingPassage?.length ?? 0) > 180;
+}
+
+/** Chuỗi gạch dưới thành một dòng kẻ liền. */
+function withBlanks(text: string): React.ReactNode {
+  if (!/_{3,}/.test(text)) return text;
+  return text.split(/(_{3,})/).map((part, i) =>
+    /^_{3,}$/.test(part) ? (
+      <span
+        key={i}
+        className="inline-block w-20 border-b-[1.5px] border-ink/60 align-baseline"
+      />
+    ) : (
+      part
+    )
+  );
+}
+
+function Editable({
+  edit,
+  value,
+  onChange,
+  className = "",
+}: {
+  edit: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  if (!edit) return <>{withBlanks(value)}</>;
+  return (
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={`w-full min-w-0 bg-white/70 border-b border-dashed border-brand px-1 ${className}`}
+    />
+  );
+}
+
+/** Dòng kẻ để học sinh viết. */
+function WritingLine({ className = "" }: { className?: string }) {
+  return <div className={`border-b-[1.5px] border-ink/35 h-6 ${className}`} />;
+}
+
+function AnswerBox() {
+  return <div className="w-9 h-8 rounded-lg border-2 border-ink/60 bg-white shrink-0" />;
+}
+
+function ItemNumber({ children }: { children: React.ReactNode }) {
+  return <span className="font-bold text-ink shrink-0 min-w-[1.4em]">{children}</span>;
+}
+
 export function A4ExamPaper({
   exam,
   editMode,
@@ -38,25 +131,31 @@ export function A4ExamPaper({
   onRequestExerciseAudio,
 }: A4ExamPaperProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
+  const { branding } = exam;
 
   useEffect(() => {
-    const url = exam.branding.audioQrUrl?.trim();
+    const url = branding.audioQrUrl?.trim();
     if (!url) {
       setQrDataUrl("");
       return;
     }
-    QRCode.toDataURL(url, { width: 84, margin: 1 })
+    QRCode.toDataURL(url, { width: 168, margin: 1 })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(""));
-  }, [exam.branding.audioQrUrl]);
+  }, [branding.audioQrUrl]);
 
-  const credit = exam.branding.authorCredit || "Ms Thư - English";
-  const displayExam: GeneratedExam = { ...exam, theme: "vibrant-cards" };
+  const credit = branding.authorCredit || "Ms Thư - English";
 
   const updateBranding = (patch: Partial<GeneratedExam["branding"]>) => {
+    onUpdateExam({ ...exam, branding: { ...branding, ...patch } });
+  };
+
+  const updateExercise = (exerciseId: string, patch: Partial<ExamExercise>) => {
     onUpdateExam({
       ...exam,
-      branding: { ...exam.branding, ...patch },
+      exercises: exam.exercises.map((ex) =>
+        ex.id !== exerciseId ? ex : { ...ex, ...patch }
+      ),
     });
   };
 
@@ -80,985 +179,483 @@ export function A4ExamPaper({
     });
   };
 
-  const updateExercise = (exerciseId: string, patch: Partial<ExamExercise>) => {
-    onUpdateExam({
-      ...exam,
-      exercises: exam.exercises.map((ex) =>
-        ex.id !== exerciseId ? ex : { ...ex, ...patch }
-      ),
-    });
-  };
-
-  const isWideExercise = (ex: ExamExercise): boolean => {
-    return (
-      ex.type === "unit-theory" ||
-      ex.type === "listen-number" ||
-      ex.type === "listen-tick-cross" ||
-      ex.type === "missing-letter" ||
-      ex.type === "unscramble-letters" ||
-      ex.type === "look-write-word" ||
-      ex.type === "word-categorize" ||
-      ex.type === "speaking-cues" ||
-      Boolean(ex.readingPassage && ex.readingPassage.length > 180)
-    );
-  };
-
-  const pageOuterClass = "a4-page shadow-xl rounded-lg p-6 bg-white";
+  const wideIds = findWideExercises(exam.exercises);
+  const listeningExercises = exam.exercises.filter((e) => e.part === "LISTENING");
 
   return (
     <div className="space-y-8">
-      {/* MAIN STUDENT EXAM A4 SHEET */}
-      <div className={pageOuterClass}>
+      <div className="a4-page rounded-2xl p-7 text-[13px] leading-snug text-ink">
         {isTrialWatermark && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden z-20">
-            <span className="-rotate-35 text-6xl font-black text-slate-900/7 tracking-widest uppercase select-none">
+            <span className="-rotate-35 text-6xl font-display font-extrabold text-ink/7 uppercase select-none">
               {credit} • DEMO
             </span>
           </div>
         )}
 
-        <div className="min-h-[275mm] flex flex-col justify-between relative">
-          <div>
-            {/* TOP CORNER SOURCE ATTRIBUTION ("Ms Thư - English") */}
-            {exam.branding.showCornerCredit && (
-              <div className="flex justify-between items-center mb-1.5 text-[11px]">
-                <span className="text-slate-500 font-medium">
-                  {exam.branding.schoolName ? (
-                    editMode ? (
-                      <input
-                        value={exam.branding.schoolName}
-                        onChange={(e) =>
-                          updateBranding({ schoolName: e.target.value })
-                        }
-                        placeholder="Tên trường..."
-                        className="border-b border-dashed border-indigo-400 bg-indigo-50/40 px-1 font-bold text-slate-700"
-                      />
-                    ) : (
-                      <strong className="uppercase text-slate-700">
-                        {exam.branding.schoolName}
-                      </strong>
-                    )
-                  ) : (
-                    <span>{exam.branding.academicYear}</span>
-                  )}
-                </span>
-
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold tracking-tight bg-amber-100 text-amber-900 border border-amber-300">
-                  <Star className="w-3 h-3 fill-current" />
-                  {editMode ? (
-                    <input
-                      value={exam.branding.authorCredit}
-                      onChange={(e) =>
-                        updateBranding({ authorCredit: e.target.value })
-                      }
-                      className="bg-transparent border-b border-dashed border-amber-600 w-32 text-right font-bold focus:outline-none"
-                    />
-                  ) : (
-                    <span>{credit}</span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* THEME 1 HEADER (VIBRANT CARDS) */}
-            {renderExamHeader(displayExam, editMode, updateBranding, qrDataUrl)}
-
-            {/* EXERCISES BODY (2-Column Vibrant Cards Grid) */}
-            <div className="grid grid-cols-2 gap-3.5 mt-3 items-start">
-              {displayExam.exercises.map((ex) => {
-                return (
-                  <React.Fragment key={ex.id}>
-                    <div
-                      className={`${
-                        isWideExercise(ex) ? "col-span-2" : "col-span-1"
-                      } avoid-break`}
-                    >
-                      {renderExerciseCard(
-                        displayExam,
-                        ex,
-                        editMode,
-                        synthesizingExId === ex.id,
-                        updateExercise,
-                        updateItem,
-                        onRequestComfyRender,
-                        onRequestExerciseAudio
-                      )}
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* BOTTOM FOOTER + CORNER SOURCE CREDIT ("Ms Thư - English") */}
-          <div className="mt-5 pt-2.5 border-t border-slate-200 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 text-amber-500 font-bold">
-              <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
-              <span className="text-slate-600">
-                {exam.bookName} • Grade {exam.grade}
+        <div className="min-h-[275mm] flex flex-col relative">
+          {branding.showCornerCredit && (
+            <div className="flex justify-between items-baseline gap-4 mb-2">
+              <span className="font-semibold">
+                {branding.schoolName ? (
+                  <Editable
+                    edit={editMode}
+                    value={branding.schoolName}
+                    onChange={(schoolName) => updateBranding({ schoolName })}
+                  />
+                ) : (
+                  branding.academicYear
+                )}
               </span>
-            </div>
-
-            {exam.branding.showScoreBox && (
-              <div className="px-4 py-1 rounded-full border-2 border-indigo-200 bg-indigo-50/70 font-extrabold text-indigo-950 text-xs">
-                Total score: _________ / {exam.branding.totalScore}
-              </div>
-            )}
-
-            <div className="flex items-center gap-3">
-              <span className="font-extrabold text-rose-600 italic">
-                Good luck!
+              <span className="font-display font-bold text-brand text-[15px]">
+                <Editable
+                  edit={editMode}
+                  value={editMode ? branding.authorCredit : credit}
+                  onChange={(authorCredit) => updateBranding({ authorCredit })}
+                  className="text-right"
+                />
               </span>
-              {exam.branding.showCornerCredit && (
-                <span className="font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
-                  {credit}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* OPTIONAL PAGE 2+: LISTENING TAPESCRIPT & TEACHER ANSWER KEY */}
-      {showAnswerKeySheet && (
-        <div className="a4-page page-break-before shadow-xl rounded-lg p-7 bg-white">
-          <div className="flex items-center justify-between border-b-2 border-orange-300 pb-3 mb-4">
-            <div>
-              <span className="inline-block bg-orange-100 border border-orange-400 text-orange-900 font-bold text-xs px-3 py-0.5 rounded-full mb-1">
-                {exam.branding.variantLabel} / Teacher Key
-              </span>
-              <h2 className="text-lg font-black text-orange-800 uppercase">
-                LISTENING SCRIPT &amp; ANSWER KEY — {exam.branding.examTitle}
-              </h2>
-              <p className="text-xs text-slate-600 font-medium">
-                {exam.branding.examSubtitle}
-              </p>
-            </div>
-            <div className="text-right">
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-purple-100 text-purple-900 border border-purple-300 text-xs font-extrabold">
-                <Star className="w-3.5 h-3.5 fill-current" />
-                {credit}
-              </span>
-            </div>
-          </div>
-
-          {exam.exercises.some((e) => e.part === "LISTENING") && (
-            <div className="mb-5 rounded-xl border-2 border-orange-200 bg-orange-50/40 p-4">
-              <h3 className="text-xs font-black uppercase tracking-wider text-orange-900 mb-2.5">
-                PART I. LISTENING TAPESCRIPT (Read each part twice, slowly and clearly)
-              </h3>
-              <div className="space-y-3 text-xs">
-                {exam.exercises
-                  .filter((e) => e.part === "LISTENING")
-                  .map((ex) => (
-                    <div
-                      key={ex.id}
-                      className="grid grid-cols-12 gap-2 border-t border-orange-200/70 pt-2"
-                    >
-                      <div className="col-span-3 font-bold text-slate-800">
-                        Exercise {ex.exerciseNumber}
-                        <div className="text-[11px] font-normal text-slate-500">
-                          {ex.title}
-                        </div>
-                      </div>
-                      <div className="col-span-9 whitespace-pre-line text-slate-700 leading-relaxed">
-                        {ex.listeningFullScript}
-                      </div>
-                    </div>
-                  ))}
-              </div>
             </div>
           )}
 
-          <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/30 p-4">
-            <h3 className="text-xs font-black uppercase tracking-wider text-emerald-900 mb-3">
-              PART II. DETAILED ANSWER KEY
-            </h3>
-            <div className="grid grid-cols-2 gap-4 text-xs">
+          <header className="avoid-break">
+            <div className="rounded-3xl bg-sun flex items-center gap-4 pl-4 pr-5 py-3">
+              <div className="w-20 h-20 rounded-full bg-white overflow-hidden shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={resolveCharacterPortrait("Ben").url}
+                  alt=""
+                  className="w-full h-full object-contain object-bottom"
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h1 className="font-display font-extrabold text-[27px] leading-[1.1]">
+                  <Editable
+                    edit={editMode}
+                    value={branding.examTitle}
+                    onChange={(examTitle) => updateBranding({ examTitle })}
+                  />
+                </h1>
+                <p className="font-semibold text-[14px] mt-0.5">
+                  <Editable
+                    edit={editMode}
+                    value={branding.examSubtitle}
+                    onChange={(examSubtitle) => updateBranding({ examSubtitle })}
+                  />
+                </p>
+              </div>
+              <div className="shrink-0 flex items-center gap-3">
+                <div className="text-right">
+                  <div className="font-display font-bold text-[17px] leading-tight">
+                    {branding.variantLabel}
+                  </div>
+                  <div className="font-semibold flex items-center justify-end gap-1">
+                    <Clock className="w-4 h-4" />
+                    {branding.durationMinutes} minutes
+                  </div>
+                </div>
+                {qrDataUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={qrDataUrl} alt="Mã QR file nghe" className="w-16 h-16 rounded-lg" />
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-end gap-5 mt-3 font-semibold">
+              {(
+                [
+                  ["Name", "flex-[3]"],
+                  ["Class", "flex-1"],
+                  ["Date", "flex-1"],
+                ] as const
+              ).map(([label, width]) => (
+                <div key={label} className={`${width} flex items-end gap-2`}>
+                  {label}
+                  <WritingLine className="flex-1" />
+                </div>
+              ))}
+              {branding.showScoreBox && (
+                <div className="flex items-center gap-2 rounded-xl border-2 border-brand px-3 py-1 text-brand">
+                  Score <span className="inline-block w-10" /> / {branding.totalScore}
+                </div>
+              )}
+            </div>
+          </header>
+
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5 mt-5 items-start flex-1 content-start">
+            {exam.exercises.map((ex) => (
+              <section
+                key={ex.id}
+                className={`min-w-0 avoid-break ${wideIds.has(ex.id) ? "col-span-2" : ""}`}
+              >
+                <ExerciseHeader
+                  ex={ex}
+                  editMode={editMode}
+                  isSynthesizing={synthesizingExId === ex.id}
+                  onTitleChange={(title) => updateExercise(ex.id, { title })}
+                  onRequestAudio={onRequestExerciseAudio}
+                />
+
+                {branding.showExampleRow &&
+                  ex.items.length > 0 &&
+                  ex.type !== "unit-theory" &&
+                  ex.type !== "speaking-cues" && (
+                    <div className="mb-2 px-3 py-1.5 rounded-xl bg-brand-soft">
+                      <strong>Example (0):</strong> {ex.items[0].prompt} &rarr;{" "}
+                      <strong className="underline">{ex.items[0].answer}</strong>
+                    </div>
+                  )}
+
+                {ex.wordBank && ex.wordBank.length > 0 && (
+                  <div className="mb-3 px-4 py-2 rounded-2xl bg-sun/30 font-bold flex flex-wrap justify-center gap-x-6 gap-y-1">
+                    {ex.wordBank.map((w, idx) => (
+                      <span key={`${w}-${idx}`}>{w}</span>
+                    ))}
+                  </div>
+                )}
+
+                {ex.readingPassage && (
+                  <div className="mb-3 px-4 py-3 rounded-2xl bg-brand-soft text-[14px] leading-relaxed whitespace-pre-line">
+                    {editMode ? (
+                      <textarea
+                        value={ex.readingPassage}
+                        onChange={(e) =>
+                          updateExercise(ex.id, { readingPassage: e.target.value })
+                        }
+                        rows={4}
+                        className="w-full bg-white p-2 rounded-lg border border-brand/40"
+                      />
+                    ) : (
+                      withBlanks(ex.readingPassage)
+                    )}
+                  </div>
+                )}
+
+                <ExerciseBody
+                  ex={ex}
+                  wide={wideIds.has(ex.id)}
+                  editMode={editMode}
+                  onItemChange={(itemId, patch) => updateItem(ex.id, itemId, patch)}
+                  onRequestComfyRender={onRequestComfyRender}
+                />
+              </section>
+            ))}
+          </div>
+
+          <footer className="mt-6 pt-2.5 border-t-2 border-sun flex items-center justify-between text-[12px] font-semibold">
+            <span>
+              {exam.bookName}, Grade {exam.grade}
+            </span>
+            <span className="font-display font-bold text-[15px] text-coral">Good luck!</span>
+            {branding.showCornerCredit && <span>{credit}</span>}
+          </footer>
+        </div>
+      </div>
+
+      {showAnswerKeySheet && (
+        <div className="a4-page page-break-before rounded-2xl p-7 text-[13px] leading-snug text-ink">
+          <header className="rounded-3xl bg-brand text-white px-6 py-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="font-display font-extrabold text-[24px] leading-tight">
+                Đáp án và lời bài nghe
+              </h2>
+              <p className="font-semibold text-white/90">
+                {branding.examTitle}, {branding.examSubtitle}
+              </p>
+            </div>
+            <div className="text-right shrink-0 font-semibold">
+              <div className="font-display font-bold text-[17px] text-sun">
+                {branding.variantLabel}
+              </div>
+              {credit}
+            </div>
+          </header>
+
+          {listeningExercises.length > 0 && (
+            <section className="mt-5">
+              <h3 className="font-display font-bold text-[18px] mb-1">
+                Listening script (read twice)
+              </h3>
+              {listeningExercises.map((ex) => (
+                <div
+                  key={ex.id}
+                  className="grid grid-cols-[9rem_1fr] gap-4 py-2.5 border-t border-ink/15 avoid-break"
+                >
+                  <div>
+                    <div className="font-bold">Exercise {ex.exerciseNumber}</div>
+                    <div className="text-[12px] text-ink/70">{ex.title}</div>
+                  </div>
+                  <div className="whitespace-pre-line leading-relaxed">
+                    {ex.listeningFullScript}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          <section className="mt-5">
+            <h3 className="font-display font-bold text-[18px] mb-2">Answer key</h3>
+            <div className="columns-2 gap-4">
               {exam.exercises
                 .filter((e) => e.type !== "unit-theory")
                 .map((ex) => (
                   <div
                     key={ex.id}
-                    className="bg-white rounded-lg border border-emerald-200 p-3 avoid-break"
+                    className="mb-4 rounded-2xl bg-brand-soft px-4 py-3 avoid-break"
                   >
-                    <div className="font-extrabold text-slate-800 mb-1.5">
-                      Exercise {ex.exerciseNumber}. {ex.title}
+                    <div className="font-bold mb-1.5">
+                      {ex.exerciseNumber}. {ex.title}
                     </div>
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700">
+                    <div
+                      className={
+                        ex.items.some((it) => it.answer.length > 18)
+                          ? "space-y-1"
+                          : "grid grid-cols-2 gap-x-3 gap-y-1"
+                      }
+                    >
                       {ex.items.map((it) => (
                         <div key={it.id} className="flex items-baseline gap-1.5">
-                          <span className="font-bold text-slate-500">
-                            {it.number}.
-                          </span>
-                          {editMode ? (
-                            <input
+                          <span className="text-ink/65 shrink-0">{it.number}.</span>
+                          <span className="font-bold text-brand min-w-0">
+                            <Editable
+                              edit={editMode}
                               value={it.answer}
-                              onChange={(e) =>
-                                updateItem(ex.id, it.id, {
-                                  answer: e.target.value,
-                                })
-                              }
-                              className="border-b border-dashed border-emerald-500 bg-emerald-50 px-1 font-bold text-emerald-900 w-full"
+                              onChange={(answer) => updateItem(ex.id, it.id, { answer })}
                             />
-                          ) : (
-                            <span className="font-bold text-emerald-800">
-                              {it.answer}
-                            </span>
-                          )}
+                          </span>
                         </div>
                       ))}
                     </div>
                   </div>
                 ))}
             </div>
-          </div>
+          </section>
 
-          <div className="mt-6 pt-2 border-t border-slate-200 flex justify-between text-[11px] text-slate-500 font-semibold">
+          <footer className="mt-4 pt-2 border-t-2 border-sun flex justify-between text-[12px] font-semibold">
             <span>Tài liệu kiểm tra đánh giá Tiếng Anh Tiểu học (Lớp 1–5)</span>
             <span>Nguồn: {credit}</span>
-          </div>
+          </footer>
         </div>
       )}
     </div>
   );
 }
 
-function renderExamHeader(
-  exam: GeneratedExam,
-  editMode: boolean,
-  updateBranding: (patch: Partial<GeneratedExam["branding"]>) => void,
-  qrDataUrl: string
-) {
-  const { branding, theme } = exam;
-
-  if (theme === "vibrant-cards") {
-    return (
-      <div className="grid grid-cols-12 gap-2 items-center pb-2.5 border-b-2 border-indigo-100">
-        {/* Cute 2D Cartoon Student Mascot + Title */}
-        <div className="col-span-6 flex items-center gap-2.5">
-          <div className="relative shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={resolveCharacterPortrait("Ben").url}
-              alt="mascot"
-              className="w-16 h-16 object-contain mix-blend-multiply"
-            />
-            <span className="absolute -top-1 -right-2 bg-white border border-slate-700 text-slate-900 font-black text-[9px] px-1.5 py-0.2 rounded-full shadow-2xs">
-              Hello!
-            </span>
-          </div>
-          <div>
-            {editMode ? (
-              <input
-                value={branding.examTitle}
-                onChange={(e) => updateBranding({ examTitle: e.target.value })}
-                className="text-lg font-black text-blue-900 uppercase border-b border-dashed border-blue-400 w-full"
-              />
-            ) : (
-              <h1 className="text-lg font-black text-blue-950 tracking-tight uppercase leading-tight">
-                {branding.examTitle}
-              </h1>
-            )}
-            {editMode ? (
-              <input
-                value={branding.examSubtitle}
-                onChange={(e) =>
-                  updateBranding({ examSubtitle: e.target.value })
-                }
-                className="text-xs font-extrabold text-rose-600 border-b border-dashed border-rose-400 w-full mt-0.5"
-              />
-            ) : (
-              <div className="text-xs font-extrabold text-rose-600 mt-0.5">
-                {branding.examSubtitle}
-              </div>
-            )}
-            <span className="inline-block mt-1 bg-blue-900 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full">
-              {branding.variantLabel} • Grade {exam.grade} – {exam.bookName}
-            </span>
-          </div>
-        </div>
-
-        {/* Stopwatch Duration + Optional Audio QR */}
-        <div className="col-span-2 flex flex-col items-center justify-center text-center">
-          <div className="flex items-center gap-1 text-blue-900">
-            <Clock className="w-5 h-5 text-blue-700" />
-            <span className="text-xl font-black text-rose-600">
-              {branding.durationMinutes}
-            </span>
-          </div>
-          <span className="text-[10px] font-bold text-slate-600 -mt-1">
-            minutes
-          </span>
-          {qrDataUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qrDataUrl} alt="Audio QR" className="w-11 h-11 mt-1" />
-          )}
-        </div>
-
-        {/* Rounded Double-Bordered Student Info Box */}
-        <div className="col-span-4 border-2 border-slate-300 rounded-xl p-2 bg-slate-50/60 text-[11px] space-y-1">
-          <div className="flex items-center gap-1">
-            <strong className="text-slate-700">Name:</strong>
-            <span className="flex-1 border-b border-slate-400 h-3.5" />
-          </div>
-          <div className="flex items-center gap-1">
-            <strong className="text-slate-700">Class:</strong>
-            <span className="flex-1 border-b border-slate-400 h-3.5" />
-          </div>
-          <div className="flex items-center gap-1">
-            <strong className="text-slate-700">Date:</strong>
-            <span className="flex-1 border-b border-slate-400 h-3.5" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (theme === "pastel-frame") {
-    return (
-      <div className="text-center pb-3 border-b-2 border-purple-200">
-        <div className="inline-block bg-purple-200/90 border-2 border-purple-300 px-7 py-1.5 rounded-full shadow-2xs">
-          {editMode ? (
-            <input
-              value={branding.examTitle}
-              onChange={(e) => updateBranding({ examTitle: e.target.value })}
-              className="text-lg font-black text-purple-950 uppercase text-center bg-transparent border-b border-purple-500"
-            />
-          ) : (
-            <h1 className="text-lg font-black text-purple-950 tracking-wide uppercase">
-              {branding.examTitle} ({branding.variantLabel})
-            </h1>
-          )}
-        </div>
-        <div className="text-xs font-bold text-purple-700 mt-1">
-          {branding.examSubtitle} • {branding.durationMinutes} minutes
-        </div>
-        <div className="mt-2.5 flex items-center justify-center gap-6 text-xs text-purple-950 font-bold">
-          <span>Name: __________________________________</span>
-          <span>Class: _____________</span>
-          {branding.showScoreBox && (
-            <span>Score: ______ / {branding.totalScore}</span>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  if (theme === "periodic-peach") {
-    return (
-      <div className="pb-3 border-b border-orange-200">
-        <div className="flex items-start justify-between gap-3">
-          <div className="w-16 h-16 rounded-full bg-[#FBD4A4] border-2 border-slate-800 flex flex-col items-center justify-center shrink-0 shadow-2xs">
-            <span className="text-xs font-black text-slate-900">
-              {branding.variantLabel}
-            </span>
-            <span className="text-[10px] font-bold text-slate-700">
-              {branding.durationMinutes}m
-            </span>
-          </div>
-          <div className="flex-1 text-center">
-            {editMode ? (
-              <input
-                value={branding.examTitle}
-                onChange={(e) => updateBranding({ examTitle: e.target.value })}
-                className="text-lg font-black text-orange-800 uppercase text-center border-b border-orange-400 w-full"
-              />
-            ) : (
-              <h1 className="text-lg font-black text-orange-800 uppercase tracking-tight">
-                {branding.examTitle} — {branding.variantLabel}
-              </h1>
-            )}
-            <p className="text-xs font-bold text-slate-700 mt-0.5">
-              {branding.examSubtitle}
-            </p>
-            <p className="text-[11px] italic font-semibold text-slate-500 text-right mt-0.5">
-              Created by {branding.authorCredit || "Ms Thư - English"}
-            </p>
-          </div>
-          {qrDataUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qrDataUrl} alt="Audio QR" className="w-14 h-14 shrink-0" />
-          )}
-        </div>
-
-        <div className="mt-2.5 pt-2 border-t border-dashed border-slate-300 flex items-center justify-between text-xs font-semibold text-slate-800">
-          <span>Name: ......................................................</span>
-          <span>Class: .................</span>
-          <span>Date: ....................</span>
-          <span>Mark: ........... / {branding.totalScore}</span>
-        </div>
-      </div>
-    );
-  }
-
-  // navy-academic
+function ExerciseHeader({
+  ex,
+  editMode,
+  isSynthesizing,
+  onTitleChange,
+  onRequestAudio,
+}: {
+  ex: ExamExercise;
+  editMode: boolean;
+  isSynthesizing: boolean;
+  onTitleChange: (title: string) => void;
+  onRequestAudio?: (exercise: ExamExercise) => void;
+}) {
   return (
-    <div className="pb-3 border-b-2 border-blue-900">
-      <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-xl font-bold text-blue-950 uppercase tracking-wide">
-            {branding.examTitle} ({branding.variantLabel})
-          </h1>
-          <p className="text-xs font-semibold text-blue-800 mt-0.5">
-            {branding.examSubtitle} — Time allowed: {branding.durationMinutes} minutes
-          </p>
+    <div className="flex items-start gap-3 mb-2.5">
+      <span
+        style={{ backgroundColor: ex.badgeColor }}
+        className="w-9 h-9 rounded-xl text-white font-display font-extrabold text-[20px] flex items-center justify-center shrink-0"
+      >
+        {ex.exerciseNumber}
+      </span>
+      <div className="flex-1 min-w-0 min-h-9 flex flex-col justify-center">
+        <h3 className="font-display font-bold text-[17px] leading-tight">
+          <Editable edit={editMode} value={ex.title} onChange={onTitleChange} />
+        </h3>
+        <p className="text-[12px] text-ink/70">{ex.instruction.replace(/^\(|\)$/g, "")}</p>
+      </div>
+
+      {ex.type !== "unit-theory" && (
+        <div className="no-print shrink-0">
+          {ex.listeningAudioUrl ? (
+            <div className="flex items-center gap-2">
+              <audio controls src={ex.listeningAudioUrl} className="h-8 w-40" />
+              <a
+                href={ex.listeningAudioUrl}
+                download={`Audio_Bai_${ex.exerciseNumber}_MsThu.wav`}
+                title="Tải file nghe .wav về máy"
+                className="font-semibold text-brand hover:underline"
+              >
+                Tải
+              </a>
+            </div>
+          ) : (
+            onRequestAudio && (
+              <button
+                type="button"
+                disabled={isSynthesizing}
+                onClick={() => onRequestAudio(ex)}
+                title="Tạo file nghe đọc 2 lần"
+                className="min-h-9 px-2.5 rounded-xl text-brand hover:bg-brand-soft font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Volume2 className="w-4 h-4" />
+                {isSynthesizing ? "Đang tạo..." : "Nghe"}
+              </button>
+            )
+          )}
         </div>
-        {branding.showScoreBox && (
-          <div className="border border-blue-900 px-3 py-1.5 text-xs font-bold text-blue-950 bg-[#E8F0FA]">
-            Mark: _______ / {branding.totalScore}
-          </div>
-        )}
-      </div>
-      <div className="mt-2.5 flex justify-between text-xs text-slate-800">
-        <span>Full name: ...............................................................</span>
-        <span>Class: .......................</span>
-        <span>Date: ........................</span>
-      </div>
+      )}
     </div>
   );
 }
 
-function renderExerciseCard(
-  exam: GeneratedExam,
-  ex: ExamExercise,
-  editMode: boolean,
-  isSynthesizingThis: boolean,
-  updateExercise: (exerciseId: string, patch: Partial<ExamExercise>) => void,
-  updateItem: (
-    exerciseId: string,
-    itemId: string,
-    patch: Partial<QuestionItem>
-  ) => void,
-  onRequestComfyRender?: (item: QuestionItem) => void,
-  onRequestExerciseAudio?: (exercise: ExamExercise) => void
-) {
-  const { theme } = exam;
+interface ExerciseBodyProps {
+  ex: ExamExercise;
+  wide: boolean;
+  editMode: boolean;
+  onItemChange: (itemId: string, patch: Partial<QuestionItem>) => void;
+  onRequestComfyRender?: (item: QuestionItem) => void;
+}
 
-  const containerClass =
-    theme === "vibrant-cards"
-      ? "rounded-2xl border-2 border-slate-200/90 bg-white p-3 shadow-2xs"
-      : theme === "pastel-frame"
-      ? "rounded-2xl border border-purple-200 bg-purple-50/20 p-3"
-      : theme === "navy-academic"
-      ? "pt-1 pb-2 border-b border-blue-100"
-      : "pt-1 pb-2";
+function ExerciseBody({
+  ex,
+  wide,
+  editMode,
+  onItemChange,
+  onRequestComfyRender,
+}: ExerciseBodyProps) {
+  const picture = (item: QuestionItem, sizeClass?: string) => (
+    <ExamIllustration
+      item={item}
+      sizeClass={sizeClass}
+      editMode={editMode}
+      onRequestComfyRender={onRequestComfyRender}
+    />
+  );
+  const promptOf = (item: QuestionItem, className?: string) => (
+    <Editable
+      edit={editMode}
+      value={item.prompt}
+      onChange={(prompt) => onItemChange(item.id, { prompt })}
+      className={className}
+    />
+  );
 
-  return (
-    <div className={containerClass}>
-      {/* EXERCISE TITLE HEADER */}
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2">
-          {theme === "vibrant-cards" && (
-            <span
-              style={{ backgroundColor: ex.badgeColor }}
-              className="w-6 h-6 rounded-lg text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs"
-            >
-              {ex.exerciseNumber}
-            </span>
-          )}
+  if (ex.type === "unit-theory") return <TheoryBody ex={ex} />;
 
-          {theme === "pastel-frame" && (
-            <span className="w-7 h-7 rounded-full bg-purple-700 text-white font-black text-xs flex items-center justify-center shrink-0">
-              {ex.exerciseNumber}
-            </span>
-          )}
-
-          <div
-            className={
-              theme === "pastel-frame"
-                ? "bg-purple-200/75 px-3.5 py-1 rounded-full"
-                : ""
-            }
-          >
-            <div className="text-xs font-extrabold text-slate-900 leading-snug">
-              {theme === "periodic-peach" || theme === "navy-academic" ? (
-                <span className="text-blue-950">
-                  Exercise {ex.exerciseNumber}.{" "}
-                </span>
-              ) : null}
-              {editMode ? (
-                <input
-                  value={ex.title}
-                  onChange={(e) =>
-                    updateExercise(ex.id, { title: e.target.value })
-                  }
-                  className="border-b border-dashed border-indigo-400 font-extrabold bg-transparent"
-                />
-              ) : (
-                <span
-                  style={
-                    theme === "vibrant-cards" ? { color: ex.badgeColor } : undefined
-                  }
-                >
-                  {ex.title}
-                </span>
-              )}{" "}
-              <span className="font-normal italic text-[11px] text-slate-600">
-                {ex.instruction}
+  if (PICTURE_GRID_TYPES.has(ex.type)) {
+    const listening = ex.type === "listen-number" || ex.type === "listen-tick-cross";
+    const columns =
+      ex.items.length % 5 === 0
+        ? "grid-cols-5"
+        : ex.items.length % 4 === 0
+        ? "grid-cols-4"
+        : "grid-cols-6";
+    return (
+      <div className={`grid ${columns} gap-x-3 gap-y-4`}>
+        {ex.items.map((it) => (
+          <div key={it.id} className="flex flex-col items-center text-center avoid-break">
+            <div className="relative w-full flex justify-center">
+              <span className="absolute left-0 top-0 font-bold">
+                {ex.type === "listen-number" ? it.prompt : `${it.number}.`}
               </span>
+              {picture(it, "w-24 h-24")}
             </div>
-          </div>
-        </div>
-
-        {/* Audio Player / Generate Audio Button on Web Screen (hidden on paper print) */}
-        {ex.type !== "unit-theory" && (
-          <div className="no-print flex items-center gap-1.5 shrink-0">
-            {ex.listeningAudioUrl ? (
-              <div className="flex items-center gap-1.5 bg-orange-50 border border-orange-300 px-2 py-0.5 rounded-full">
-                <Volume2 className="w-3.5 h-3.5 text-orange-600 shrink-0" />
-                <audio
-                  controls
-                  src={ex.listeningAudioUrl}
-                  className="h-6 w-40"
-                />
-                <a
-                  href={ex.listeningAudioUrl}
-                  download={`Audio_Bai_${ex.exerciseNumber}_MsThu.wav`}
-                  className="text-[10px] font-extrabold text-orange-700 hover:underline px-1"
-                  title="Tải file nghe .wav về máy"
-                >
-                  Tải .wav
-                </a>
+            {listening ? (
+              <div className="mt-1.5">
+                <AnswerBox />
               </div>
             ) : (
-              onRequestExerciseAudio && (
-                <button
-                  type="button"
-                  disabled={isSynthesizingThis}
-                  onClick={() => onRequestExerciseAudio(ex)}
-                  className="px-2 py-0.5 rounded-full bg-orange-100 hover:bg-orange-200 text-orange-800 border border-orange-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                >
-                  <Volume2 className="w-3 h-3" />
-                  {isSynthesizingThis ? "Đang tạo..." : "Nghe 2 lần"}
-                </button>
-              )
+              <>
+                {ex.type !== "look-write-word" && (
+                  <div className="mt-1 font-bold text-[15px] w-full">
+                    {promptOf(it, "text-center")}
+                  </div>
+                )}
+                {ex.type !== "missing-letter" && <WritingLine className="w-full" />}
+              </>
             )}
           </div>
-        )}
+        ))}
       </div>
+    );
+  }
 
-      {/* OPTIONAL WORKED EXAMPLE ROW (Academic Navy Style) */}
-      {exam.branding.showExampleRow &&
-        ex.items.length > 0 &&
-        ex.type !== "unit-theory" &&
-        ex.type !== "speaking-cues" && (
-          <div className="mb-2 px-2.5 py-1 rounded bg-[#E8F0FA] border border-blue-200 text-[11px] text-blue-950">
-            <strong>Example (0):</strong> {ex.items[0].prompt} &rarr;{" "}
-            <strong className="underline">{ex.items[0].answer}</strong>
-          </div>
-        )}
-
-      {/* WORD BANK BOX */}
-      {ex.wordBank && ex.wordBank.length > 0 && (
-        <div
-          className={`mb-2.5 px-3 py-1.5 rounded-xl border text-center text-xs font-bold flex flex-wrap items-center justify-center gap-2 ${
-            theme === "pastel-frame"
-              ? "bg-purple-100/70 border-purple-300 text-purple-950"
-              : theme === "navy-academic"
-              ? "bg-[#E8F0FA] border-blue-300 text-blue-950"
-              : "bg-amber-50 border-amber-300 text-slate-900"
-          }`}
-        >
-          {ex.wordBank.map((w, idx) => (
-            <span
-              key={`${w}-${idx}`}
-              className="bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs"
-            >
-              {w}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* READING PASSAGE BOX */}
-      {ex.readingPassage && (
-        <div
-          className={`mb-2.5 p-3 rounded-xl border text-xs leading-relaxed text-slate-800 ${
-            theme === "navy-academic"
-              ? "bg-[#E8F0FA] border-blue-200"
-              : "bg-sky-50/60 border-sky-200"
-          }`}
-        >
-          {editMode ? (
-            <textarea
-              value={ex.readingPassage}
-              onChange={(e) =>
-                updateExercise(ex.id, { readingPassage: e.target.value })
-              }
-              rows={3}
-              className="w-full bg-white/80 p-1.5 rounded border border-sky-300 text-xs"
-            />
-          ) : (
-            ex.readingPassage
-          )}
-        </div>
-      )}
-
-      {/* EXERCISE TYPE SPECIFIC RENDERERS */}
-      {renderExerciseItemsBody(
-        ex,
-        theme,
-        editMode,
-        updateItem,
-        onRequestComfyRender
-      )}
-    </div>
-  );
-}
-
-function renderExerciseItemsBody(
-  ex: ExamExercise,
-  theme: GeneratedExam["theme"],
-  editMode: boolean,
-  updateItem: (
-    exerciseId: string,
-    itemId: string,
-    patch: Partial<QuestionItem>
-  ) => void,
-  onRequestComfyRender?: (item: QuestionItem) => void
-) {
-  // 1. UNIT THEORY TABLES (Vocab & Patterns)
-  if (ex.type === "unit-theory") {
+  if (ex.type === "word-categorize" && ex.categorizeColumns) {
     return (
-      <div className="space-y-3 text-xs">
-        {ex.theoryVocab && ex.theoryVocab.length > 0 && (
-          <div>
-            <div className="font-bold text-slate-800 mb-1">
-              A. Vocabulary ({ex.theoryUnitTitle})
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {ex.theoryVocab.map((v) => (
-                <div
-                  key={v.stt}
-                  className="border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={
-                      resolveStaticCartoonWebpUrl(v.visualKey) ||
-                      svgToDataUri(buildVocabSvg(v.visualKey || v.word))
-                    }
-                    alt={v.word}
-                    className="w-11 h-11 shrink-0 rounded-lg object-contain"
-                  />
-                  <div className="min-w-0">
-                    <div className="font-extrabold text-blue-950 truncate">
-                      {v.word}
-                    </div>
-                    <div className="text-[11px] text-slate-600 truncate">
-                      {v.meaningVi}
-                    </div>
-                  </div>
-                </div>
+      <div
+        className="grid gap-3"
+        style={{
+          gridTemplateColumns: `repeat(${ex.categorizeColumns.length}, minmax(0, 1fr))`,
+        }}
+      >
+        {ex.categorizeColumns.map((c) => (
+          <div key={c.title} className="rounded-2xl border-2 border-brand/25 overflow-hidden">
+            <div className="bg-brand-soft text-center font-bold py-1.5">{c.title}</div>
+            <div className="px-4 pb-4">
+              {Array.from({ length: Math.max(3, c.expectedWords.length) }, (_, i) => (
+                <WritingLine key={i} />
               ))}
             </div>
           </div>
-        )}
-
-        {ex.theoryPatterns && ex.theoryPatterns.length > 0 && (
-          <div>
-            <div className="font-bold text-slate-800 mb-1">
-              B. Sentence Patterns (Mẫu câu trọng tâm)
-            </div>
-            <table className="w-full border-collapse border border-slate-300 text-[11px]">
-              <thead>
-                <tr className="bg-slate-100">
-                  <th className="border border-slate-300 px-2 py-1 text-left">
-                    Mẫu câu
-                  </th>
-                  <th className="border border-slate-300 px-2 py-1 text-left">
-                    Cách dùng
-                  </th>
-                  <th className="border border-slate-300 px-2 py-1 text-left">
-                    Ví dụ
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {ex.theoryPatterns.map((p, i) => (
-                  <tr key={i}>
-                    <td className="border border-slate-300 px-2 py-1 font-bold text-blue-950">
-                      {p.pattern}
-                    </td>
-                    <td className="border border-slate-300 px-2 py-1 text-slate-700">
-                      {p.usageVi}
-                    </td>
-                    <td className="border border-slate-300 px-2 py-1 text-slate-700">
-                      <div>{p.exampleEn}</div>
-                      <div className="italic text-slate-500">{p.exampleVi}</div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // 2. HORIZONTAL PICTURE GRIDS (Listen & Number, Listen & Tick/Cross, Missing Letter, Unscramble, Look & Write)
-  if (
-    ex.type === "listen-number" ||
-    ex.type === "listen-tick-cross" ||
-    ex.type === "missing-letter" ||
-    ex.type === "unscramble-letters" ||
-    ex.type === "look-write-word"
-  ) {
-    const cols = ex.items.length === 6 ? "grid-cols-6" : "grid-cols-5";
-    return (
-      <div className={`grid ${cols} gap-2`}>
-        {ex.items.map((it) => (
-          <div
-            key={it.id}
-            className="border border-slate-300 rounded-xl p-2 flex flex-col items-center justify-between bg-white text-center"
-          >
-            <span className="text-[11px] font-bold text-slate-700 self-start">
-              {ex.type === "listen-number" ? it.prompt : `${it.number}.`}
-            </span>
-            <ExamIllustration
-              item={it}
-              sizeClass="w-16 h-16 my-1"
-              editMode={editMode}
-              onRequestComfyRender={onRequestComfyRender}
-            />
-            {ex.type === "listen-number" || ex.type === "listen-tick-cross" ? (
-              <div className="w-8 h-6 border-2 border-slate-600 rounded bg-slate-50 mt-1" />
-            ) : ex.type === "missing-letter" ? (
-              <div className="text-xs font-extrabold tracking-wider text-slate-900 mt-1">
-                {editMode ? (
-                  <input
-                    value={it.prompt}
-                    onChange={(e) =>
-                      updateItem(ex.id, it.id, { prompt: e.target.value })
-                    }
-                    className="w-full text-center border-b border-indigo-400"
-                  />
-                ) : (
-                  it.prompt
-                )}
-              </div>
-            ) : (
-              <div className="w-full mt-1">
-                {ex.type === "unscramble-letters" && (
-                  <div className="text-[11px] font-bold text-indigo-800 mb-1">
-                    {it.prompt}
-                  </div>
-                )}
-                <div className="border-b border-dashed border-slate-500 h-4 w-full" />
-              </div>
-            )}
-          </div>
         ))}
       </div>
     );
   }
 
-  // 3. CATEGORIZATION TABLE
-  if (ex.type === "word-categorize" && ex.categorizeColumns) {
-    return (
-      <table className="w-full border-collapse border border-slate-300 text-xs">
-        <thead>
-          <tr className="bg-indigo-50">
-            {ex.categorizeColumns.map((c) => (
-              <th
-                key={c.title}
-                className="border border-slate-300 px-2.5 py-1.5 text-center font-extrabold text-indigo-950"
-              >
-                {c.title}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            {ex.categorizeColumns.map((c) => (
-              <td
-                key={c.title}
-                className="border border-slate-300 p-2.5 space-y-2.5 align-top"
-              >
-                {Array.from({ length: Math.max(3, c.expectedWords.length) }).map(
-                  (_, lineIdx) => (
-                    <div
-                      key={lineIdx}
-                      className="border-b border-dashed border-slate-400 h-4"
-                    />
-                  )
-                )}
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
-    );
-  }
-
-  // 4. TWO-COLUMN MATCHING
   if (ex.type === "picture-word-match") {
     return (
-      <div className="space-y-1.5 text-xs">
-        <div className="grid grid-cols-12 gap-2 items-center">
-          <div className="col-span-6 space-y-1.5">
-            {ex.items.map((it) => (
-              <div
-                key={it.id}
-                className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50/70 flex items-center gap-2"
-              >
-                <span className="font-extrabold text-indigo-800">
-                  {it.number}.
-                </span>
-                {it.visualKey && (
-                  <ExamIllustration
-                    item={it}
-                    sizeClass="w-8 h-8 shrink-0"
-                    editMode={editMode}
-                    onRequestComfyRender={onRequestComfyRender}
-                  />
-                )}
-                <span className="text-slate-800 font-medium">{it.prompt}</span>
-              </div>
-            ))}
-          </div>
-          <div className="col-span-6 space-y-1.5">
-            {ex.items.map((it) => (
-              <div
-                key={it.id}
-                className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-800 font-medium"
-              >
-                {it.matchRight}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="mt-2 pt-1.5 border-t border-dashed border-slate-300 flex flex-wrap gap-3 text-[11px] font-bold text-slate-700">
+      <div>
+        <div className="grid grid-cols-2 gap-x-10">
           {ex.items.map((it) => (
-            <span key={it.id}>
-              {it.number} &rarr; _____
-            </span>
+            <React.Fragment key={it.id}>
+              <div className="flex items-center gap-2 py-1.5 min-h-12">
+                <ItemNumber>{it.number}.</ItemNumber>
+                {it.visualKey && picture(it, "w-12 h-12 shrink-0")}
+                <span className="flex-1 min-w-0">{it.prompt}</span>
+                <span className="w-2.5 h-2.5 rounded-full border-2 border-ink/60 shrink-0" />
+              </div>
+              <div className="flex items-center gap-2.5 py-1.5 min-h-12">
+                <span className="w-2.5 h-2.5 rounded-full border-2 border-ink/60 shrink-0" />
+                <span className="flex-1 min-w-0">{it.matchRight}</span>
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-bold">
+          {ex.items.map((it) => (
+            <span key={it.id}>{it.number} &rarr; _____</span>
           ))}
         </div>
       </div>
     );
   }
 
-  // 5. SPEAKING 3-COLUMN PICTURE CUE TABLE
   if (ex.type === "speaking-cues") {
     return (
-      <table className="w-full border-collapse border border-slate-400 text-xs">
-        <thead>
-          <tr className="bg-[#FBD4A4]/70 text-slate-900">
-            <th className="border border-slate-400 px-2 py-1.5 w-12 text-center">
-              No.
-            </th>
-            <th className="border border-slate-400 px-2 py-1.5 w-32 text-center">
-              Picture Cue
-            </th>
-            <th className="border border-slate-400 px-3 py-1.5 text-left">
-              Teacher&apos;s Question
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {ex.items.map((it) => (
-            <tr key={it.id}>
-              <td className="border border-slate-400 px-2 py-1.5 text-center font-bold">
-                {it.number}.
-              </td>
-              <td className="border border-slate-400 p-1.5 text-center">
-                <ExamIllustration
-                  item={it}
-                  sizeClass="w-14 h-14 mx-auto"
-                  editMode={editMode}
-                  onRequestComfyRender={onRequestComfyRender}
-                />
-              </td>
-              <td className="border border-slate-400 px-3 py-1.5 font-semibold text-slate-800">
-                {editMode ? (
-                  <input
-                    value={it.prompt}
-                    onChange={(e) =>
-                      updateItem(ex.id, it.id, { prompt: e.target.value })
-                    }
-                    className="w-full border-b border-dashed border-indigo-400"
-                  />
-                ) : (
-                  it.prompt
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    );
-  }
-
-  // 6. SPEECH BUBBLE ITEMS (Ms Jenny Unit Test Ex 2 style!)
-  if (ex.type === "speech-bubble") {
-    return (
-      <div className="divide-y divide-slate-100 text-xs">
-        {ex.items.map((it) => (
-          <div key={it.id} className="py-1.5 flex items-center gap-2.5">
-            <span className="font-extrabold text-slate-700 w-4 shrink-0">
-              {it.number}.
-            </span>
-            <ExamIllustration
-              item={it}
-              editMode={editMode}
-              onRequestComfyRender={onRequestComfyRender}
-            />
-            <div className="flex-1 text-[11.5px] font-semibold text-slate-800">
-              {editMode ? (
-                <input
-                  value={it.prompt}
-                  onChange={(e) =>
-                    updateItem(ex.id, it.id, { prompt: e.target.value })
-                  }
-                  className="w-full border-b border-indigo-400"
-                />
-              ) : (
-                it.prompt
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  // 7. TRANSLATE VIETNAMESE -> ENGLISH WITH CUTE CLIPART (2-Column Grid like GS3 Review p.12!)
-  if (ex.type === "translate-vi-en") {
-    return (
-      <div className="grid grid-cols-2 gap-2.5 text-xs">
+      <div className="grid grid-cols-2 gap-x-6">
         {ex.items.map((it) => (
           <div
             key={it.id}
-            className="border border-slate-200 rounded-xl p-2 flex items-center gap-2.5 bg-white"
+            className="flex items-center gap-3 py-1.5 border-b border-ink/12 avoid-break"
           >
-            <ExamIllustration
-              item={it}
-              sizeClass="w-14 h-14 shrink-0"
-              editMode={editMode}
-              onRequestComfyRender={onRequestComfyRender}
-            />
+            <ItemNumber>{it.number}.</ItemNumber>
+            {picture(it, "w-16 h-16 shrink-0")}
+            <span className="flex-1 min-w-0 font-semibold">{promptOf(it)}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (ex.type === "speech-bubble") {
+    return (
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+        {ex.items.map((it) => (
+          <div key={it.id} className="flex items-start gap-1 avoid-break">
+            <ItemNumber>{it.number}.</ItemNumber>
             <div className="flex-1 min-w-0">
-              <div className="font-bold text-slate-800 mb-2">
-                <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-purple-100 text-purple-900 text-[10px] mr-1">
-                  {it.number}
+              {picture(it)}
+              <div className="flex items-end gap-2 mt-1 font-semibold">
+                <span className={editMode ? "flex-1" : "shrink-0"}>
+                  {editMode ? promptOf(it) : it.prompt.replace(/\s*_{3,}\s*$/, "")}
                 </span>
-                {editMode ? (
-                  <input
-                    value={it.prompt}
-                    onChange={(e) =>
-                      updateItem(ex.id, it.id, { prompt: e.target.value })
-                    }
-                    className="border-b border-indigo-400 w-full"
-                  />
-                ) : (
-                  it.prompt
-                )}
+                <WritingLine className="flex-1" />
               </div>
-              <div className="border-b border-slate-400 h-4 w-full" />
             </div>
           </div>
         ))}
@@ -1066,96 +663,136 @@ function renderExerciseItemsBody(
     );
   }
 
-  // 8. DEFAULT LIST RENDERER (MCQ, Odd One Out, Look Tick/Cross, Dialogue Complete, Reading TF/MCQ/Cloze, Reorder, Error Correction)
-  return (
-    <div className="divide-y divide-slate-100 text-xs">
-      {ex.items.map((it) => {
-        const letters = ["A", "B", "C", "D"];
-        return (
-          <div key={it.id} className="py-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-1">
-                <span className="font-extrabold text-slate-800 shrink-0">
-                  {it.number}.
-                </span>
-                {ex.type === "look-tick-cross" && (
-                  <ExamIllustration
-                    item={it}
-                    sizeClass="w-12 h-12 shrink-0"
-                    editMode={editMode}
-                    onRequestComfyRender={onRequestComfyRender}
-                  />
-                )}
-                <div className="whitespace-pre-line text-slate-800 font-medium flex-1">
-                  {editMode ? (
-                    <input
-                      value={it.prompt}
-                      onChange={(e) =>
-                        updateItem(ex.id, it.id, { prompt: e.target.value })
-                      }
-                      className="w-full border-b border-dashed border-indigo-400 bg-indigo-50/30 px-1"
-                    />
-                  ) : (
-                    it.prompt
-                  )}
-                  {it.subPrompt && (
-                    <div className="mt-0.5 text-slate-700">{it.subPrompt}</div>
-                  )}
-                </div>
+  if (ex.type === "translate-vi-en") {
+    return (
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+        {ex.items.map((it) => (
+          <div key={it.id} className="flex items-center gap-3 avoid-break">
+            {picture(it, "w-20 h-20 shrink-0")}
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold">
+                {it.number}. {promptOf(it)}
               </div>
-
-              {ex.type === "look-tick-cross" && (
-                <div className="w-7 h-6 border-2 border-slate-600 rounded shrink-0 bg-slate-50" />
-              )}
-
-              {ex.type === "reading-tf" && (
-                <div className="flex items-center gap-1.5 shrink-0 font-bold text-[11px]">
-                  <span className="px-2 py-0.5 rounded border border-slate-300 text-slate-700">
-                    True
-                  </span>
-                  <span className="px-2 py-0.5 rounded border border-slate-300 text-slate-700">
-                    False
-                  </span>
-                </div>
-              )}
-
-              {ex.type === "reading-cloze" && (
-                <div className="w-36 border-b border-dashed border-slate-500 h-4 shrink-0" />
-              )}
+              <WritingLine />
             </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
-            {/* MCQ / Odd-One-Out Options */}
-            {it.options && it.options.length > 0 && (
-              <div
-                className={`mt-1.5 pl-4 grid ${
-                  it.options.length === 3 ? "grid-cols-3" : "grid-cols-4"
-                } gap-1.5`}
-              >
-                {it.options.map((opt, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex items-center gap-1.5 text-[11.5px] ${
-                      theme === "pastel-frame"
-                        ? "bg-purple-100/60 border border-purple-200 rounded-full px-2 py-0.5"
-                        : ""
-                    }`}
-                  >
-                    <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full border border-slate-400 bg-slate-50 text-[10px] font-extrabold text-slate-700 shrink-0">
-                      {letters[idx]}
-                    </span>
-                    <span className="text-slate-800 truncate">{opt}</span>
-                  </div>
+  return (
+    <div className={wide ? "grid grid-cols-2 gap-x-6" : ""}>
+      {ex.items.map((it) => (
+        <div key={it.id} className="py-2 border-b border-ink/12 avoid-break">
+          <div className="flex items-center gap-2">
+            <ItemNumber>{it.number}.</ItemNumber>
+            {ex.type === "look-tick-cross" && picture(it, "w-16 h-16 shrink-0")}
+            <div className="whitespace-pre-line flex-1 min-w-0 font-semibold">
+              {promptOf(it)}
+              {it.subPrompt && <div>{withBlanks(it.subPrompt)}</div>}
+            </div>
+            {ex.type === "look-tick-cross" && <AnswerBox />}
+            {ex.type === "reading-tf" && (
+              <div className="flex gap-1.5 shrink-0 font-bold">
+                {["True", "False"].map((label) => (
+                  <span key={label} className="px-2.5 py-0.5 rounded-full border-[1.5px] border-ink/45">
+                    {label}
+                  </span>
                 ))}
               </div>
             )}
-
-            {/* Ruled Writing Line for Reorder / Error Correction */}
-            {(ex.type === "reorder-words" || ex.type === "error-correction") && (
-              <div className="mt-2 ml-4 border-b border-slate-400 h-4" />
-            )}
+            {ex.type === "reading-cloze" && <WritingLine className="w-32 shrink-0" />}
           </div>
-        );
-      })}
+
+          {it.options && it.options.length > 0 && (
+            <div
+              className={`mt-1.5 pl-[1.9em] grid ${
+                it.options.some((o) => o.length > 16)
+                  ? "grid-cols-1"
+                  : it.options.length === 3
+                  ? "grid-cols-3"
+                  : wide
+                  ? "grid-cols-2"
+                  : "grid-cols-4"
+              } gap-x-2 gap-y-1`}
+            >
+              {it.options.map((opt, idx) => (
+                <div key={idx} className="flex items-baseline gap-1.5">
+                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full border-[1.5px] border-ink/45 text-[11px] font-bold shrink-0">
+                    {"ABCD"[idx]}
+                  </span>
+                  <span className="min-w-0">{opt}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(ex.type === "reorder-words" || ex.type === "error-correction") && (
+            <WritingLine className="ml-[1.9em]" />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TheoryBody({ ex }: { ex: ExamExercise }) {
+  return (
+    <div className="space-y-4">
+      {ex.theoryVocab && ex.theoryVocab.length > 0 && (
+        <div>
+          <h4 className="font-bold text-[14px] mb-2">Vocabulary: {ex.theoryUnitTitle}</h4>
+          <div className="grid grid-cols-4 gap-x-3 gap-y-3">
+            {ex.theoryVocab.map((v) => (
+              <div key={v.stt} className="flex items-center gap-2.5 min-w-0 avoid-break">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={
+                    resolveStaticCartoonWebpUrl(v.visualKey) ||
+                    svgToDataUri(buildVocabSvg(v.visualKey || v.word))
+                  }
+                  alt=""
+                  className="w-16 h-16 shrink-0 object-contain"
+                />
+                <div className="min-w-0">
+                  <div className="font-bold text-brand text-[14px] leading-tight">{v.word}</div>
+                  <div className="text-[12px]">{v.meaningVi}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {ex.theoryPatterns && ex.theoryPatterns.length > 0 && (
+        <div>
+          <h4 className="font-bold text-[14px] mb-1.5">Sentence patterns (mẫu câu trọng tâm)</h4>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-brand-soft text-left">
+                {["Mẫu câu", "Cách dùng", "Ví dụ"].map((h) => (
+                  <th key={h} className="px-3 py-1.5 font-bold first:rounded-l-xl last:rounded-r-xl">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ex.theoryPatterns.map((p, i) => (
+                <tr key={i} className="border-b border-ink/12 align-top avoid-break">
+                  <td className="px-3 py-2 font-bold text-brand">{p.pattern}</td>
+                  <td className="px-3 py-2">{p.usageVi}</td>
+                  <td className="px-3 py-2">
+                    <div className="font-semibold">{p.exampleEn}</div>
+                    <div className="text-ink/70">{p.exampleVi}</div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

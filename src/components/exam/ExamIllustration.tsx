@@ -17,107 +17,59 @@ interface ExamIllustrationProps {
   onRequestComfyRender?: (item: QuestionItem) => void;
 }
 
+/** Hai nhân vật nói chuyện; bong bóng nét đứt là chỗ học sinh phải điền. */
 function SpeechBubbleComicCard({ bubble }: { bubble: SpeechBubbleVisual }) {
-  const leftChar = resolveCharacterPortrait(bubble.speakerLeft);
-  const rightChar = bubble.speakerRight
-    ? resolveCharacterPortrait(bubble.speakerRight)
-    : null;
-
-  const flipLeft = !leftChar.facesRightByDefault;
-  const flipRight = rightChar ? rightChar.facesRightByDefault : false;
-
-  const leftIsBlank = bubble.blankSide === "left";
-  const rightIsBlank = bubble.blankSide === "right";
-  const leftIsQuestion = (bubble.bubbleLeft || "").trim().endsWith("?");
-  const rightIsQuestion = (bubble.bubbleRight || "").trim().endsWith("?");
+  const sides = [
+    {
+      name: bubble.speakerLeft,
+      text: bubble.bubbleLeft,
+      blank: bubble.blankSide === "left",
+      faceRight: true,
+    },
+    ...(bubble.speakerRight
+      ? [
+          {
+            name: bubble.speakerRight,
+            text: bubble.bubbleRight,
+            blank: bubble.blankSide === "right",
+            faceRight: false,
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <div className="w-52 bg-white border border-slate-200 rounded-2xl px-2 pt-2 pb-1.5 shadow-2xs select-none">
-      {/* Top Speech Bubbles Row */}
-      <div className={`grid ${rightChar ? "grid-cols-2" : "grid-cols-1"} gap-1.5 items-end mb-0.5`}>
-        {/* Left Bubble */}
-        <div className="relative flex flex-col items-center">
-          <div
-            className={`w-full min-h-[30px] px-1.5 py-1 rounded-xl flex items-center justify-center text-center leading-tight ${
-              leftIsBlank
-                ? "border-[1.8px] border-dashed border-blue-500 bg-blue-50/70 text-blue-600 font-black text-[10.5px]"
-                : "border-[1.6px] border-slate-600 bg-white text-slate-900 font-extrabold text-[9.5px]"
-            }`}
-          >
-            {leftIsBlank
-              ? leftIsQuestion
-                ? "______ ?"
-                : "________"
-              : bubble.bubbleLeft}
-          </div>
-          <div
-            className={`w-2 h-2 rotate-45 -mt-1 bg-white border-r-[1.6px] border-b-[1.6px] ${
-              leftIsBlank
-                ? "border-blue-500 bg-blue-50"
-                : "border-slate-600 bg-white"
-            }`}
-          />
-        </div>
-
-        {/* Right Bubble */}
-        {rightChar && (
-          <div className="relative flex flex-col items-center">
+    <div className="flex gap-2 select-none">
+      {sides.map(({ name, text, blank, faceRight }, i) => {
+        const portrait = resolveCharacterPortrait(name);
+        return (
+          <div key={i} className="flex-1 min-w-0 flex flex-col justify-end items-center">
             <div
-              className={`w-full min-h-[30px] px-1.5 py-1 rounded-xl flex items-center justify-center text-center leading-tight ${
-                rightIsBlank
-                  ? "border-[1.8px] border-dashed border-blue-500 bg-blue-50/70 text-blue-600 font-black text-[10.5px]"
-                  : "border-[1.6px] border-slate-600 bg-white text-slate-900 font-extrabold text-[9.5px]"
+              className={`w-full min-h-10 px-2 py-1.5 rounded-2xl flex items-center justify-center text-center text-[12.5px] font-semibold leading-tight ${
+                blank
+                  ? "border-2 border-dashed border-brand text-brand"
+                  : "bg-brand-soft text-ink"
               }`}
             >
-              {rightIsBlank
-                ? rightIsQuestion
-                  ? "______ ?"
-                  : "________"
-                : bubble.bubbleRight}
+              {blank ? ((text || "").trim().endsWith("?") ? "?" : "\u00a0") : text}
             </div>
             <div
-              className={`w-2 h-2 rotate-45 -mt-1 border-r-[1.6px] border-b-[1.6px] ${
-                rightIsBlank
-                  ? "border-blue-500 bg-blue-50"
-                  : "border-slate-600 bg-white"
+              className={`w-0 h-0 border-x-[7px] border-x-transparent border-t-[8px] ${
+                blank ? "border-t-brand" : "border-t-brand-soft"
               }`}
             />
-          </div>
-        )}
-      </div>
-
-      {/* Bottom 2D Cartoon Characters Row */}
-      <div className={`grid ${rightChar ? "grid-cols-2" : "grid-cols-1"} gap-1 items-end`}>
-        <div className="flex flex-col items-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={leftChar.url}
-            alt={bubble.speakerLeft}
-            className={`w-16 h-16 object-contain mix-blend-multiply ${
-              flipLeft ? "-scale-x-100" : ""
-            }`}
-          />
-          <span className="-mt-1 px-2 py-0.2 rounded-full bg-indigo-50 border border-indigo-200 text-[8.5px] font-extrabold text-indigo-900 leading-tight">
-            {bubble.speakerLeft}
-          </span>
-        </div>
-
-        {rightChar && (
-          <div className="flex flex-col items-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={rightChar.url}
-              alt={bubble.speakerRight}
-              className={`w-16 h-16 object-contain mix-blend-multiply ${
-                flipRight ? "-scale-x-100" : ""
+              src={portrait.url}
+              alt=""
+              className={`w-20 h-20 object-contain ${
+                portrait.facesRightByDefault === faceRight ? "" : "-scale-x-100"
               }`}
             />
-            <span className="-mt-1 px-2 py-0.2 rounded-full bg-pink-50 border border-pink-200 text-[8.5px] font-extrabold text-pink-900 leading-tight">
-              {bubble.speakerRight}
-            </span>
+            <span className="text-[12px] font-bold">{name}</span>
           </div>
-        )}
-      </div>
+        );
+      })}
     </div>
   );
 }

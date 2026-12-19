@@ -1,14 +1,59 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand: #2340c7;
+  --color-brand-dark: #182c8f;
+  --color-brand-soft: #eceffd;
+  --color-sun: #ffc93c;
+  --color-sun-dark: #e0a50f;
+  --color-coral: #d93a26;
+  --color-coral-dark: #b32a18;
+  --color-ink: #16204a;
+  --color-canvas: #ffefbf;
+  --font-display: var(--font-baloo), "Segoe UI", sans-serif;
+}
+
 :root {
   --a4-width: 210mm;
   --a4-min-height: 297mm;
 }
 
 body {
-  background-color: #f1f5f9;
+  background-color: var(--color-canvas);
   color: #0f172a;
-  font-family: "Segoe UI", "Nunito", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-vietnam), "Segoe UI", system-ui, sans-serif;
+}
+
+.studio-heading {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.125rem;
+  line-height: 1.3;
+  color: var(--color-ink);
+}
+
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--color-sun-dark);
+  outline-offset: 2px;
+}
+
+/* Trang A4 rộng 210mm: thu nhỏ để xem trọn trên màn hình hẹp, bản in giữ nguyên */
+@media screen and (max-width: 860px) {
+  .a4-fit {
+    zoom: 0.75;
+  }
+}
+@media screen and (max-width: 660px) {
+  .a4-fit {
+    zoom: 0.44;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }
 
 .font-academic {
@@ -58,6 +103,7 @@ body {
   .a4-page {
     width: 100% !important;
     min-height: auto !important;
+    padding: 0 !important;
     box-shadow: none !important;
     border-radius: 0 !important;
     margin: 0 !important;

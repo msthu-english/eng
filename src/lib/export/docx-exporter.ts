@@ -348,7 +348,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                             text: exam.branding.schoolName.toUpperCase(),
                             bold: true,
                             size: 20,
-                            color: "1E3A8A",
+                            color: "2340C7",
                           }),
                         ],
                       }),
@@ -360,7 +360,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                       text: `${exam.branding.examTitle} (${exam.branding.variantLabel})`,
                       bold: true,
                       size: 28,
-                      color: "C2410C",
+                      color: "D93A26",
                     }),
                   ],
                 }),
@@ -370,7 +370,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                       text: `${exam.branding.examSubtitle}  |  Time: ${exam.branding.durationMinutes} minutes`,
                       bold: true,
                       size: 20,
-                      color: "334155",
+                      color: "16204A",
                     }),
                   ],
                 }),
@@ -383,7 +383,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                             italics: true,
                             bold: true,
                             size: 18,
-                            color: "7C3AED",
+                            color: "2340C7",
                           }),
                         ],
                       }),
@@ -394,7 +394,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
             new TableCell({
               width: { size: 34, type: WidthType.PERCENTAGE },
               margins: { top: 100, bottom: 100, left: 140, right: 140 },
-              shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
+              shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
               children: [
                 new Paragraph({
                   children: [
@@ -419,7 +419,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                             text: `Score: ......... / ${exam.branding.totalScore}`,
                             bold: true,
                             size: 20,
-                            color: "DC2626",
+                            color: "D93A26",
                           }),
                         ],
                       }),
@@ -450,13 +450,13 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
       children.push(
         new Paragraph({
           spacing: { before: 160, after: 100 },
-          shading: { type: ShadingType.CLEAR, fill: "FED7AA" },
+          shading: { type: ShadingType.CLEAR, fill: "FFC93C" },
           children: [
             new TextRun({
               text: `  ${partLabel}  `,
               bold: true,
               size: 23,
-              color: "7C2D12",
+              color: "16204A",
             }),
           ],
         })
@@ -553,7 +553,7 @@ function renderExerciseToDocxBlocks(
           text: `Exercise ${ex.exerciseNumber}. ${ex.title} `,
           bold: true,
           size: 22,
-          color: "1E3A8A",
+          color: "2340C7",
         }),
         new TextRun({
           text: ex.instruction,
@@ -582,7 +582,7 @@ function renderExerciseToDocxBlocks(
                 (h, idx) =>
                   new TableCell({
                     width: { size: idx === 0 ? 12 : 44, type: WidthType.PERCENTAGE },
-                    shading: { type: ShadingType.CLEAR, fill: "E0E7FF" },
+                    shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
                     margins: { top: 60, bottom: 60, left: 100, right: 100 },
                     children: [
                       new Paragraph({
@@ -629,7 +629,7 @@ function renderExerciseToDocxBlocks(
               children: ["Mẫu câu", "Cách dùng", "Ví dụ minh họa"].map(
                 (h) =>
                   new TableCell({
-                    shading: { type: ShadingType.CLEAR, fill: "FEF3C7" },
+                    shading: { type: ShadingType.CLEAR, fill: "FFE9B0" },
                     margins: { top: 60, bottom: 60, left: 100, right: 100 },
                     children: [
                       new Paragraph({
@@ -672,18 +672,18 @@ function renderExerciseToDocxBlocks(
           new TableRow({
             children: [
               new TableCell({
-                shading: { type: ShadingType.CLEAR, fill: "FEF9C3" },
+                shading: { type: ShadingType.CLEAR, fill: "FFE9B0" },
                 margins: { top: 80, bottom: 80, left: 140, right: 140 },
                 children: [
                   new Paragraph({
                     alignment: AlignmentType.CENTER,
                     children: [
-                      new TextRun({ text: "Word Box:  ", bold: true, size: 20, color: "854D0E" }),
+                      new TextRun({ text: "Word Box:  ", bold: true, size: 20, color: "16204A" }),
                       new TextRun({
                         text: ex.wordBank.join("     •     "),
                         bold: true,
                         size: 20,
-                        color: "0F172A",
+                        color: "16204A",
                       }),
                     ],
                   }),
@@ -707,7 +707,7 @@ function renderExerciseToDocxBlocks(
           new TableRow({
             children: [
               new TableCell({
-                shading: { type: ShadingType.CLEAR, fill: "EFF6FF" },
+                shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
                 margins: { top: 100, bottom: 100, left: 160, right: 160 },
                 children: [
                   new Paragraph({
@@ -814,7 +814,7 @@ function renderExerciseToDocxBlocks(
               (c) =>
                 new TableCell({
                   width: { size: Math.floor(100 / colCount), type: WidthType.PERCENTAGE },
-                  shading: { type: ShadingType.CLEAR, fill: "E0E7FF" },
+                  shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
                   margins: { top: 70, bottom: 70, left: 100, right: 100 },
                   children: [
                     new Paragraph({
@@ -909,7 +909,7 @@ function renderExerciseToDocxBlocks(
               (col) =>
                 new TableCell({
                   width: { size: col.w, type: WidthType.PERCENTAGE },
-                  shading: { type: ShadingType.CLEAR, fill: "FED7AA" },
+                  shading: { type: ShadingType.CLEAR, fill: "FFC93C" },
                   margins: { top: 70, bottom: 70, left: 100, right: 100 },
                   children: [
                     new Paragraph({
@@ -1050,7 +1050,7 @@ function renderExerciseToDocxBlocks(
               text: `${letters[idx]}. `,
               bold: true,
               size: 20,
-              color: "1D4ED8",
+              color: "2340C7",
             }),
             new TextRun({
               text: `${opt}        `,
@@ -1093,7 +1093,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
           text: `LISTENING SCRIPT & ANSWER KEY — ${exam.branding.examTitle} (${exam.branding.variantLabel})`,
           bold: true,
           size: 26,
-          color: "C2410C",
+          color: "D93A26",
         }),
       ],
     }),
@@ -1105,7 +1105,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
           italics: true,
           bold: true,
           size: 20,
-          color: "6D28D9",
+          color: "2340C7",
         }),
       ],
     }),
@@ -1116,7 +1116,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
     children.push(
       new Paragraph({
         spacing: { before: 120, after: 80 },
-        shading: { type: ShadingType.CLEAR, fill: "FED7AA" },
+        shading: { type: ShadingType.CLEAR, fill: "FFC93C" },
         children: [
           new TextRun({
             text: "  PART I. LISTENING TAPESCRIPT (Read each part twice, slowly and clearly)  ",
@@ -1136,7 +1136,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
               text: `Exercise ${ex.exerciseNumber}: ${ex.title}`,
               bold: true,
               size: 20,
-              color: "1E3A8A",
+              color: "2340C7",
             }),
           ],
         })
@@ -1184,7 +1184,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
           new TextRun({
             text: ex.items.map((it) => `${it.number}. ${it.answer}`).join("   |   "),
             size: 20,
-            color: "0F172A",
+            color: "16204A",
           }),
         ],
       })

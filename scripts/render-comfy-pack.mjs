@@ -1,7 +1,6 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import ts from "typescript";
 
 const COMFY_ROOT = "D:/AI/HeThong/Tools/ComfyUI_windows_portable";
@@ -131,48 +130,57 @@ function loadAllVocabMap() {
   return map;
 }
 
-function buildRich2dCartoonPrompt(entry) {
-  const rawDesc = entry.word || entry.visualKey.replace(/_/g, " ");
-  // Tailor lively human action scenes so nothing looks "symbolic"!
-  const isHumanAction =
-    entry.category === "actions" ||
-    entry.category === "daily_routines" ||
-    entry.category === "hobbies_sports" ||
-    /^(ride|play|go|do|have|get|brush|wash|clean|water|read|watch|listen|fly|roller|swim|sing|dance|cook|run|jump|climb|eat|drink)/i.test(
-      rawDesc
-    );
+// Số, màu, cờ, đồng hồ, biển báo, vị trí, địa danh cần đúng tuyệt đối nên giữ hình vector.
+const KEEP_VECTOR_CATEGORIES = new Set(["numbers", "colours", "countries", "time_days"]);
+const KEEP_VECTOR_KEYS =
+  /^(shape_|square_shape|sign_|prep_|flag_|country_|clock_|day_|month_|freq_|colou?r_|number_|point_|price_tag|house_address_sign|distance_km|(ground|first|second|third)_floor|near_tent|ba_na_hills|bai_dinh|hoan_kiem|suoi_tien|hanoi_opera|dragon_bridge|ngo_mon|hoi_an|ban_gioc|phu_quoc|phong_nha|huong_river|birthday_candles)/;
 
-  const subjectDesc = isHumanAction
-    ? `a cheerful cute primary school child happily doing the activity "${rawDesc}" with clear expressive action and props`
-    : entry.category === "jobs"
-    ? `a friendly smiling "${rawDesc}" wearing recognizable uniform and holding tools of their profession`
-    : `a cute, clear, unmistakable "${rawDesc}"`;
-
-  return `2D children's English textbook cartoon illustration of ${subjectDesc}, Macmillan Global Success primary workbook illustration style, warm vibrant colors, clean smooth cel-shaded anime-cartoon lineart, simple clean soft pastel background vignette with white border, centered full subject, strictly NO text, NO letters, NO words, NO numbers, NO speech bubbles, NO watermark`;
+/** Cùng một từ trong cùng chủ điểm dùng chung một tranh. */
+function groupByWord(vocabMap) {
+  const groups = new Map();
+  for (const entry of vocabMap.values()) {
+    if (KEEP_VECTOR_CATEGORIES.has(entry.category) || KEEP_VECTOR_KEYS.test(entry.visualKey)) {
+      continue;
+    }
+    const id = `${entry.word.toLowerCase()}|${entry.category}`;
+    if (!groups.has(id)) groups.set(id, { ...entry, aliases: [] });
+    else groups.get(id).aliases.push(entry.visualKey);
+  }
+  return [...groups.values()];
 }
 
-function buildQimgWorkflow(promptText, seed) {
-  return {
-    "1": {
+// Từ mà mô tả gốc vẽ ra khó hiểu
+const SUBJECT_OVERRIDES = {
+  weather_windy: "a child leaning into a strong wind, umbrella turned inside out, scarf and leaves blowing sideways",
+};
+
+function buildRich2dCartoonPrompt(entry) {
+  const described = (entry.imagePrompt || "")
+    .replace(/^.*?\b(?:clipart|illustration|icon|drawing)\b\s*(?:of|showing)?\s*/i, "")
+    .replace(/,?\s*(?:isolated\s+)?(?:on|against)\s+(?:a\s+)?(?:clean\s+|pure\s+|plain\s+|solid\s+)*white background.*$/i, "")
+    .trim();
+  const subject = SUBJECT_OVERRIDES[entry.visualKey] || described || entry.word;
+  // Không nhắc tên từ trong dấu ngoặc: model sẽ viết chữ lên tranh và lộ đáp án
+  return `A wordless picture for a children's book: ${subject}. Modern clean cartoon style, smooth dark outline, soft cel shading, bright cheerful colours, simple uncluttered composition, the subject large and centered, fully visible, isolated on a plain pure white background. Plain blank clothing, blank signs.`;
+}
+
+/** Gộp nhiều tranh vào một lượt để bộ đọc chữ và bộ vẽ không phải nạp lại cho từng tranh. */
+function buildQimgWorkflow(prompts) {
+  const wf = {
+    unet: {
       class_type: "UNETLoader",
-      inputs: {
-        unet_name: "qwen_image_2512_fp8_e4m3fn.safetensors",
-        weight_dtype: "default",
-      },
+      inputs: { unet_name: "qwen_image_2512_fp8_e4m3fn.safetensors", weight_dtype: "default" },
     },
-    "2": {
+    lora: {
       class_type: "LoraLoaderModelOnly",
       inputs: {
-        model: ["1", 0],
+        model: ["unet", 0],
         lora_name: "Qwen-Image-Lightning-8steps-V2.0-bf16.safetensors",
         strength_model: 1,
       },
     },
-    "3": {
-      class_type: "ModelSamplingAuraFlow",
-      inputs: { model: ["2", 0], shift: 3.1 },
-    },
-    "4": {
+    model: { class_type: "ModelSamplingAuraFlow", inputs: { model: ["lora", 0], shift: 3.1 } },
+    clip: {
       class_type: "CLIPLoader",
       inputs: {
         clip_name: "qwen_2.5_vl_7b_fp8_scaled.safetensors",
@@ -180,125 +188,82 @@ function buildQimgWorkflow(promptText, seed) {
         device: "default",
       },
     },
-    "5": {
-      class_type: "VAELoader",
-      inputs: { vae_name: "qwen_image_vae.safetensors" },
-    },
-    "6": {
-      class_type: "CLIPTextEncode",
-      inputs: { clip: ["4", 0], text: promptText },
-    },
-    "7": {
-      class_type: "CLIPTextEncode",
-      inputs: {
-        clip: ["4", 0],
-        text: "text, letters, words, alphabet, typography, watermark, signature, extra fingers, deformed hands, blurry, ugly, photorealistic, dark, scary",
-      },
-    },
-    "8": {
-      class_type: "EmptySD3LatentImage",
-      inputs: { width: 512, height: 512, batch_size: 1 },
-    },
-    "9": {
+    vae: { class_type: "VAELoader", inputs: { vae_name: "qwen_image_vae.safetensors" } },
+    latent: { class_type: "EmptySD3LatentImage", inputs: { width: 512, height: 512, batch_size: 1 } },
+  };
+  // cfg = 1 nên phần phủ định không có tác dụng, dùng chung một câu rỗng
+  wf.negative = { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: "" } };
+  prompts.forEach((text, i) => {
+    wf[`text${i}`] = { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text } };
+  });
+  prompts.forEach((_, i) => {
+    wf[`sample${i}`] = {
       class_type: "KSampler",
       inputs: {
-        model: ["3", 0],
-        positive: ["6", 0],
-        negative: ["7", 0],
-        latent_image: ["8", 0],
-        seed,
+        model: ["model", 0],
+        positive: [`text${i}`, 0],
+        negative: ["negative", 0],
+        latent_image: ["latent", 0],
+        seed: Math.floor(Math.random() * 1e11),
         steps: 8,
         cfg: 1,
         sampler_name: "euler",
         scheduler: "simple",
         denoise: 1,
       },
-    },
-    "10": {
-      class_type: "VAEDecode",
-      inputs: { samples: ["9", 0], vae: ["5", 0] },
-    },
-    "11": {
-      class_type: "SaveImage",
-      inputs: { images: ["10", 0], filename_prefix: "msthu_pack/card" },
-    },
+    };
+  });
+  let latents = ["sample0", 0];
+  for (let i = 1; i < prompts.length; i++) {
+    wf[`batch${i}`] = {
+      class_type: "LatentBatch",
+      inputs: { samples1: latents, samples2: [`sample${i}`, 0] },
+    };
+    latents = [`batch${i}`, 0];
+  }
+  wf.decode = { class_type: "VAEDecode", inputs: { samples: latents, vae: ["vae", 0] } };
+  wf.save = {
+    class_type: "SaveImage",
+    inputs: { images: ["decode", 0], filename_prefix: "msthu_pack/card" },
   };
+  return wf;
 }
 
-async function renderOneWithComfy(promptText, targetWebpPath) {
-  const seed = Math.floor(Math.random() * 1e11);
-  const wf = buildQimgWorkflow(promptText, seed);
-
+async function renderBatchWithComfy(prompts, targetWebpPaths) {
   const res = await fetch(`${COMFY_HOST}/prompt`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: wf }),
+    body: JSON.stringify({ prompt: buildQimgWorkflow(prompts) }),
   });
-  if (!res.ok) {
-    throw new Error(`ComfyUI /prompt HTTP ${res.status}: ${await res.text()}`);
-  }
+  if (!res.ok) throw new Error(`ComfyUI /prompt HTTP ${res.status}: ${await res.text()}`);
   const { prompt_id: promptId } = await res.json();
 
-  let pngBuffer = null;
-  for (let i = 0; i < 180; i++) {
+  let images = null;
+  for (let i = 0; i < 1200 && !images; i++) {
     await sleep(1000);
-    const hRes = await fetch(`${COMFY_HOST}/history/${promptId}`);
-    if (!hRes.ok) continue;
-    const hJson = await hRes.json();
-    const item = hJson[promptId];
-    if (!item) continue;
-    if (item.status?.status_str === "error") {
-      throw new Error(`ComfyUI execution error: ${JSON.stringify(item.status)}`);
+    const item = (await (await fetch(`${COMFY_HOST}/history/${promptId}`)).json())[promptId];
+    if (item?.status?.status_str === "error") {
+      throw new Error(`ComfyUI execution error: ${JSON.stringify(item.status).slice(0, 600)}`);
     }
-    const img = item.outputs?.["11"]?.images?.[0];
-    if (img) {
-      const viewUrl = `${COMFY_HOST}/view?filename=${encodeURIComponent(
-        img.filename
-      )}&subfolder=${encodeURIComponent(img.subfolder || "")}&type=${encodeURIComponent(
-        img.type || "output"
-      )}`;
-      const vRes = await fetch(viewUrl);
-      pngBuffer = Buffer.from(await vRes.arrayBuffer());
-      break;
-    }
+    images = item?.outputs?.save?.images ?? null;
   }
+  if (images?.length !== prompts.length) throw new Error("Thiếu ảnh từ ComfyUI");
 
-  if (!pngBuffer) {
-    throw new Error("Timed out waiting for ComfyUI output");
-  }
-
-  const tmpPng = path.join(os.tmpdir(), `msthu_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.png`);
-  fs.writeFileSync(tmpPng, pngBuffer);
-
-  try {
-    await new Promise((resolve, reject) => {
-      const ff = spawn(
-        "ffmpeg",
-        [
-          "-y",
-          "-i",
-          tmpPng,
-          "-vf",
-          "scale=256:256",
-          "-c:v",
-          "libwebp",
-          "-q:v",
-          "80",
-          targetWebpPath,
-        ],
-        { windowsHide: true }
-      );
-      ff.on("error", reject);
-      ff.on("close", (code) =>
-        code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}`))
-      );
+  for (let i = 0; i < images.length; i++) {
+    const q = new URLSearchParams({
+      filename: images[i].filename,
+      subfolder: images[i].subfolder || "",
+      type: images[i].type || "output",
     });
-  } finally {
-    try {
-      fs.unlinkSync(tmpPng);
-    } catch {
-      // ignore
-    }
+    const png = Buffer.from(await (await fetch(`${COMFY_HOST}/view?${q}`)).arrayBuffer());
+    // Đẩy nền gần trắng về trắng hẳn để không lộ khung khi in
+    execFileSync(
+      "ffmpeg",
+      ["-v", "error", "-y", "-i", "pipe:0", "-vf",
+        "scale=384:384:flags=lanczos,colorlevels=rimax=0.965:gimax=0.965:bimax=0.965",
+        "-c:v", "libwebp", "-q:v", "82", targetWebpPaths[i]],
+      { input: png, windowsHide: true }
+    );
   }
 }
 
@@ -312,8 +277,17 @@ function updateManifest() {
     .map((f) => f.replace(/\.webp$/, ""))
     .sort();
 
+  const have = new Set(keys);
+  const aliases = {};
+  for (const g of groupByWord(loadAllVocabMap())) {
+    if (have.has(g.visualKey)) for (const a of g.aliases) aliases[a] = g.visualKey;
+  }
+
   const code = `// AUTO-GENERATED BY scripts/render-comfy-pack.mjs (${keys.length} real 2D cartoon illustrations)
 export const COMFY_WEBP_KEYS = new Set<string>(${JSON.stringify(keys, null, 2)});
+
+/** Từ trùng nghĩa dùng chung tranh. */
+export const COMFY_WEBP_ALIASES: Record<string, string> = ${JSON.stringify(aliases, null, 2)};
 `;
   fs.writeFileSync(MANIFEST_PATH, code, "utf8");
   return keys.length;
@@ -370,7 +344,7 @@ async function main() {
       "family",
       "body_parts",
     ];
-    const allItems = Array.from(vocabMap.values()).filter(
+    const allItems = groupByWord(vocabMap).filter(
       (v) => opts.force || !fs.existsSync(path.join(OUT_DIR, `${v.visualKey}.webp`))
     );
     allItems.sort((a, b) => {
@@ -391,23 +365,19 @@ async function main() {
   await ensureComfyServer();
 
   try {
-    for (let i = 0; i < targets.length; i++) {
-      const item = targets[i];
-      const outWebp = path.join(OUT_DIR, `${item.visualKey}.webp`);
-      const prompt = buildRich2dCartoonPrompt(item);
+    const BATCH = 8;
+    for (let i = 0; i < targets.length; i += BATCH) {
+      const group = targets.slice(i, i + BATCH);
       const t0 = Date.now();
       try {
-        await renderOneWithComfy(prompt, outWebp);
-        const sec = ((Date.now() - t0) / 1000).toFixed(1);
-        updateManifest();
-        console.log(
-          `[${i + 1}/${targets.length}] OK (${sec}s) ${item.visualKey} ("${item.word}")`
+        await renderBatchWithComfy(
+          group.map(buildRich2dCartoonPrompt),
+          group.map((g) => path.join(OUT_DIR, `${g.visualKey}.webp`))
         );
+        const sec = ((Date.now() - t0) / 1000 / group.length).toFixed(1);
+        console.log(`[${i + group.length}/${targets.length}] ${sec}s/tranh: ${group.map((g) => g.visualKey).join(", ")}`);
       } catch (err) {
-        console.error(
-          `[${i + 1}/${targets.length}] FAILED ${item.visualKey}:`,
-          err.message
-        );
+        console.error(`[${i + group.length}/${targets.length}] LỖI ${group.map((g) => g.visualKey).join(", ")}:`, err.message);
       }
     }
   } finally {
@@ -418,6 +388,7 @@ async function main() {
   console.log(`Done! Total 2D cartoon WebP illustrations in bank: ${finalCount}`);
 }
 
+if (opts.count) { const g = groupByWord(loadAllVocabMap()); console.log(g.length, "tranh"); process.exit(0); }
 main().catch((err) => {
   console.error(err);
   stopComfyIfStarted();

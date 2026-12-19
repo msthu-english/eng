@@ -134,16 +134,16 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
   };
 
   return (
-    <div className="no-print fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="no-print fixed inset-0 z-50 bg-ink/60 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-brand text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Shield className="w-5 h-5 text-amber-400" />
             <div>
               <h2 className="font-bold text-sm">
                 Quản Trị Hệ Thống &amp; Ngân Hàng Đề — Ms Thư - English
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[13px] text-white/85">
                 Quản lý tài khoản giáo viên, kết nối Local GPU (ComfyUI + VoiceStudio) &amp; Nạp kho đề Word (.docx)
               </p>
             </div>
@@ -151,7 +151,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -165,7 +165,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                 onClick={() => setTab("users")}
                 className={`px-4 py-2 text-xs font-bold rounded-t-xl border-b-2 flex items-center gap-1.5 cursor-pointer ${
                   tab === "users"
-                    ? "border-indigo-600 text-indigo-700 bg-white"
+                    ? "border-brand text-brand bg-white"
                     : "border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -177,7 +177,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                 onClick={() => setTab("settings")}
                 className={`px-4 py-2 text-xs font-bold rounded-t-xl border-b-2 flex items-center gap-1.5 cursor-pointer ${
                   tab === "settings"
-                    ? "border-indigo-600 text-indigo-700 bg-white"
+                    ? "border-brand text-brand bg-white"
                     : "border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -191,7 +191,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
             onClick={() => setTab("import")}
             className={`px-4 py-2 text-xs font-bold rounded-t-xl border-b-2 flex items-center gap-1.5 cursor-pointer ${
               tab === "import"
-                ? "border-indigo-600 text-indigo-700 bg-white"
+                ? "border-brand text-brand bg-white"
                 : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -221,7 +221,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                     className="p-3 rounded-xl border border-slate-200 bg-slate-50"
                   >
                     <div className="text-slate-500 font-semibold">{s.label}</div>
-                    <div className="text-xl font-black text-indigo-900 mt-0.5">
+                    <div className="text-xl font-black text-brand mt-0.5">
                       {s.val}
                     </div>
                   </div>
@@ -230,7 +230,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
 
               <form
                 onSubmit={handleCreateUser}
-                className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 grid grid-cols-12 gap-2.5 items-end"
+                className="p-4 rounded-xl border border-brand/30 bg-brand-soft grid grid-cols-12 gap-2.5 items-end"
               >
                 <div className="col-span-3">
                   <label className="block font-bold text-slate-700 mb-1">
@@ -293,7 +293,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                 <div className="col-span-2">
                   <button
                     type="submit"
-                    className="w-full py-1.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                    className="w-full py-1.5 px-3 bg-brand hover:bg-brand-dark text-white font-bold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Thêm GV
@@ -333,7 +333,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                         </select>
                       </td>
                       <td className="p-2.5">
-                        <span className="font-bold text-indigo-700">
+                        <span className="font-bold text-brand">
                           {u.usedThisMonth}
                         </span>{" "}
                         /{" "}
@@ -374,9 +374,9 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
           {tab === "settings" && isAdmin && settings && (
             <form onSubmit={handleSaveSettings} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl border border-purple-200 bg-purple-50/40">
+                <div className="p-3.5 rounded-xl border border-brand/30 bg-brand-soft">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-extrabold text-purple-950 flex items-center gap-1.5">
+                    <span className="font-extrabold text-brand flex items-center gap-1.5">
                       <Cpu className="w-4 h-4" />
                       ComfyUI Local (Khi mở trên máy RTX 4070)
                     </span>
@@ -384,7 +384,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         comfyOnline
                           ? "bg-emerald-100 text-emerald-800"
-                          : "bg-indigo-100 text-indigo-800"
+                          : "bg-brand-soft text-brand"
                       }`}
                     >
                       {comfyOnline ? "Server 8188 Online" : "Dùng SVG Clipart Sẵn"}
@@ -498,7 +498,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
 
               <button
                 type="submit"
-                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl cursor-pointer"
+                className="px-5 py-2 bg-brand hover:bg-brand-dark text-white font-bold rounded-xl cursor-pointer"
               >
                 Lưu Cấu Hình
               </button>
@@ -548,9 +548,9 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                 <label className="block font-bold text-slate-700 mb-1">
                   Tải lên file Đề thi / Đề cương Word (.docx)
                 </label>
-                <label className="flex items-center justify-center gap-2 border-2 border-dashed border-indigo-300 bg-indigo-50/40 rounded-xl p-4 cursor-pointer hover:bg-indigo-50">
-                  <Upload className="w-4 h-4 text-indigo-600" />
-                  <span className="font-semibold text-indigo-900">
+                <label className="flex items-center justify-center gap-2 border-2 border-dashed border-brand/30 bg-brand-soft rounded-xl p-4 cursor-pointer hover:bg-brand-soft">
+                  <Upload className="w-4 h-4 text-brand" />
+                  <span className="font-semibold text-brand">
                     {impFile
                       ? `Đã chọn: ${impFile.name}`
                       : "Chọn file .docx từ máy tính để tự động tách câu hỏi"}
@@ -579,7 +579,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
 
               <button
                 type="submit"
-                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl cursor-pointer"
+                className="px-5 py-2 bg-brand hover:bg-brand-dark text-white font-bold rounded-xl cursor-pointer"
               >
                 Bóc Tách &amp; Lưu Vào Ngân Hàng Đề
               </button>
@@ -590,8 +590,8 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                     Xem trước các câu vừa nạp ({impResult.insertedCount} câu):
                   </div>
                   {impResult.preview.map((p, idx) => (
-                    <div key={idx} className="text-[11px] text-slate-700">
-                      <span className="font-bold text-indigo-700">
+                    <div key={idx} className="text-[13px] text-slate-700">
+                      <span className="font-bold text-brand">
                         [{p.exerciseType}]
                       </span>{" "}
                       {p.prompt} &rarr;{" "}

@@ -13,7 +13,6 @@ import {
   FileDown,
   FolderOpen,
   KeyRound,
-  Layers,
   Loader2,
   LogOut,
   Printer,
@@ -27,6 +26,7 @@ import { A4ExamPaper } from "@/components/exam/A4ExamPaper";
 import { AdminModal } from "@/components/studio/AdminModal";
 import { AiIllustrationModal } from "@/components/studio/AiIllustrationModal";
 import { AuthScreen } from "@/components/studio/AuthScreen";
+import { fieldClass, Segmented, ToolButton } from "@/components/studio/ui";
 import {
   buildBrowserExamZipBlob,
   renderAiIllustrationDetailed,
@@ -119,6 +119,8 @@ export function ExamStudioApp() {
   const [exportingZip, setExportingZip] = useState(false);
   const [comfyRunningCount, setComfyRunningCount] = useState(0);
   const [bannerMsg, setBannerMsg] = useState("");
+  /** Màn hình hẹp chỉ hiện một trong hai phần. */
+  const [mobilePane, setMobilePane] = useState<"setup" | "paper">("setup");
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
@@ -514,8 +516,8 @@ export function ExamStudioApp() {
 
   if (booting) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
-        <Loader2 className="w-7 h-7 animate-spin text-indigo-400 mr-2" />
+      <div className="min-h-screen flex items-center justify-center bg-brand text-white">
+        <Loader2 className="w-7 h-7 animate-spin text-sun mr-2" />
         <span className="font-bold text-sm">
           Đang khởi động Ms Thư - English Exam Studio...
         </span>
@@ -549,167 +551,78 @@ export function ExamStudioApp() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* TOP SAAS BAR */}
-      <header className="no-print sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-md">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-black text-sm shadow">
+      <header className="no-print sticky top-0 z-30 h-16 bg-brand text-white px-4 lg:px-6 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-sun text-ink font-display font-extrabold text-lg flex items-center justify-center -rotate-3">
             MT
           </div>
-          <div>
-            <div className="font-black text-sm tracking-tight flex items-center gap-2">
-              <span>Ms Thư - English</span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-400/30">
-                Primary Exam Web • Lớp 1–5
-              </span>
+          <div className="min-w-0">
+            <div className="font-display font-bold text-lg leading-tight truncate">
+              Ms Thư - English
             </div>
-            <div className="text-[11px] text-slate-400">
-              Xin chào <strong className="text-slate-200">{user.name}</strong> ({user.planName})
+            <div className="text-[13px] text-white/80 truncate">
+              Xin chào {user.name} ({user.planName})
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setEditMode(!editMode)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              editMode
-                ? "bg-amber-500 text-slate-950 shadow"
-                : "bg-slate-800 hover:bg-slate-700 text-slate-200"
-            }`}
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            {editMode ? "Đang Sửa Trực Tiếp" : "Sửa Trên Trang A4"}
-          </button>
-
-          {editMode && (
+        <nav className="flex items-center gap-1 shrink-0">
+          {(
+            [
+              ["Kho đề đã lưu", "Kho đề", FolderOpen, openSavedDrawer],
+              [
+                "Quản trị & Nạp Ngân hàng đề",
+                "Quản trị",
+                Settings,
+                () => setShowAdminModal(true),
+              ],
+              ["Đăng xuất", "Đăng xuất", LogOut, handleLogout],
+            ] as const
+          ).map(([title, text, Icon, onClick]) => (
             <button
+              key={title}
               type="button"
-              onClick={handleSaveEdits}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1 cursor-pointer"
+              title={title}
+              aria-label={title}
+              onClick={onClick}
+              className="min-h-11 min-w-11 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 hover:bg-white/15 transition cursor-pointer"
             >
-              <Save className="w-3.5 h-3.5" />
-              Lưu
+              <Icon className="w-5 h-5" />
+              <span className="hidden md:inline">{text}</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowAnswerKeySheet(!showAnswerKeySheet)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-              showAnswerKeySheet
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                : "bg-slate-800 text-slate-300"
-            }`}
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            {showAnswerKeySheet ? "Kèm Đáp Án & Script" : "Ẩn Đáp Án"}
-          </button>
-
-          <button
-            type="button"
-            disabled={!activeExam || synthesizingAudio}
-            onClick={handleListeningAudioAction}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer"
-          >
-            {synthesizingAudio ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Volume2 className="w-3.5 h-3.5" />
-            )}
-            {synthesizingAudio ? "Đang Tạo File Nghe..." : "Phát / Tạo Nghe (2 lần)"}
-          </button>
-
-          <button
-            type="button"
-            disabled={!activeExam}
-            onClick={() => setShowAiModal(true)}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer"
-          >
-            {comfyRunningCount > 0 ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" />
-            )}
-            {comfyRunningCount > 0
-              ? `Tranh AI (${comfyRunningCount})`
-              : "Tranh AI (ComfyUI)"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5 cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            In / Xuất PDF Màu A4
-          </button>
-
-          <button
-            type="button"
-            disabled={exportingDocx || !activeExam}
-            onClick={handleDownloadDocx}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            Word (.docx)
-          </button>
-
-          <button
-            type="button"
-            disabled={exportingZip || !activeExam}
-            onClick={handleDownloadZipBundle}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 shadow flex items-center gap-1.5 cursor-pointer"
-          >
-            {exportingZip ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Archive className="w-3.5 h-3.5" />
-            )}
-            Tải Trọn Bộ ZIP
-          </button>
-
-          <button
-            type="button"
-            onClick={openSavedDrawer}
-            title="Kho đề đã lưu"
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-          >
-            <FolderOpen className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowAdminModal(true)}
-            title="Quản trị & Nạp Ngân hàng đề"
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 cursor-pointer"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Đăng xuất"
-            className="p-2 rounded-xl bg-slate-800 hover:bg-rose-700 text-slate-300 hover:text-white cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
+          ))}
+        </nav>
       </header>
+
+      <div className="no-print lg:hidden sticky top-16 z-20 bg-white p-2 border-b border-ink/10">
+        <Segmented
+          label="Phần đang xem"
+          options={[
+            ["setup", "Chọn đề"],
+            ["paper", "Xem đề"],
+          ]}
+          value={mobilePane}
+          onChange={setMobilePane}
+        />
+      </div>
 
       {/* WORKSPACE BODY */}
       <div className="flex-1 flex">
-        <aside className="no-print w-96 shrink-0 bg-white border-r border-slate-200 p-4 overflow-y-auto max-h-[calc(100vh-56px)] sticky top-[56px] space-y-4 text-xs">
-          <div className="space-y-1.5">
-            <label className="font-extrabold text-slate-800 flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4 text-indigo-600" />
-              1. Bộ Sách Giáo Khoa (Lớp 1–5)
+        <aside
+          className={`no-print ${
+            mobilePane === "setup" ? "flex" : "hidden"
+          } lg:flex flex-col w-full lg:w-[400px] shrink-0 bg-white lg:border-r border-ink/10 lg:h-[calc(100vh-64px)] lg:sticky lg:top-16 text-sm text-ink`}
+        >
+          <div className="flex-1 lg:overflow-y-auto p-5 space-y-6">
+          <section className="space-y-2">
+            <label htmlFor="book" className="studio-heading">
+              Sách giáo khoa
             </label>
             <select
+              id="book"
               value={bookId}
               onChange={(e) => setBookId(e.target.value as BookSeriesId)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className={`${fieldClass} font-semibold cursor-pointer`}
             >
               {BOOK_SERIES_LIST.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -718,177 +631,144 @@ export function ExamStudioApp() {
               ))}
             </select>
             {BOOK_SERIES_LIST.find((b) => b.id === bookId)?.regionNote && (
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[13px] text-ink/65">
                 {BOOK_SERIES_LIST.find((b) => b.id === bookId)?.regionNote}
               </p>
             )}
-          </div>
+          </section>
 
-          <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-7">
-              <label className="block font-extrabold text-slate-800 mb-1">
-                2. Khối Lớp
-              </label>
-              <div className="grid grid-cols-5 gap-1">
-                {([1, 2, 3, 4, 5] as GradeLevel[]).map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => handleExamTypeOrGradeChange(g, examType)}
-                    className={`py-1.5 rounded-lg font-extrabold border transition cursor-pointer ${
-                      grade === g
-                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    L{g}
-                  </button>
-                ))}
-              </div>
+          <section className="space-y-2">
+            <h2 className="studio-heading">Lớp và học kỳ</h2>
+            <div className="grid grid-cols-5 gap-2">
+              {([1, 2, 3, 4, 5] as GradeLevel[]).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  aria-label={`Lớp ${g}`}
+                  aria-pressed={grade === g}
+                  onClick={() => handleExamTypeOrGradeChange(g, examType)}
+                  className={`h-14 rounded-2xl font-display font-extrabold text-2xl transition cursor-pointer ${
+                    grade === g
+                      ? "bg-sun text-ink -translate-y-0.5 shadow-[0_4px_0_var(--color-sun-dark)]"
+                      : "bg-brand-soft text-brand hover:bg-brand/15"
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
             </div>
+            <Segmented
+              label="Học kỳ"
+              options={[
+                [1, "Học kỳ 1"],
+                [2, "Học kỳ 2"],
+              ]}
+              value={semester}
+              onChange={setSemester}
+            />
+          </section>
 
-            <div className="col-span-5">
-              <label className="block font-extrabold text-slate-800 mb-1">
-                Học Kỳ
-              </label>
-              <div className="grid grid-cols-2 gap-1">
-                {([1, 2] as Semester[]).map((sem) => (
-                  <button
-                    key={sem}
-                    type="button"
-                    onClick={() => setSemester(sem)}
-                    className={`py-1.5 rounded-lg font-extrabold border transition cursor-pointer ${
-                      semester === sem
-                        ? "bg-purple-600 text-white border-purple-600"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    HK{sem}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="font-extrabold text-slate-800 flex items-center gap-1.5">
-              <Layers className="w-4 h-4 text-indigo-600" />
-              3. Loại Đề &amp; Số Mã Đề Tương Đương
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
+          <section className="space-y-3">
+            <h2 className="studio-heading">Loại đề</h2>
+            <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  ["unit-15m", "Phiếu 15 Phút (Unit)"],
-                  ["midterm", "Đề Giữa Học Kỳ"],
-                  ["final", "Đề Cuối Kỳ (4 Kỹ Năng)"],
-                  ["review-outline", "Đề Cương Ôn Tập"],
-                ] as [ExamType, string][]
-              ).map(([tId, label]) => (
+                  ["unit-15m", "Phiếu 15 phút", "Theo từng Unit"],
+                  ["midterm", "Giữa học kỳ", "Đề kiểm tra"],
+                  ["final", "Cuối học kỳ", "Đủ 4 kỹ năng"],
+                  ["review-outline", "Đề cương", "Ôn tập"],
+                ] as [ExamType, string, string][]
+              ).map(([tId, label, note]) => (
                 <button
                   key={tId}
                   type="button"
+                  aria-pressed={examType === tId}
                   onClick={() => handleExamTypeOrGradeChange(grade, tId)}
-                  className={`px-2.5 py-2 rounded-xl border text-left font-bold transition cursor-pointer ${
+                  className={`px-3.5 py-3 rounded-2xl text-left transition cursor-pointer ${
                     examType === tId
-                      ? "border-indigo-600 bg-indigo-50 text-indigo-900"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      ? "bg-brand text-white"
+                      : "bg-brand-soft text-ink hover:bg-brand/15"
                   }`}
                 >
-                  {label}
+                  <span className="block font-bold">{label}</span>
+                  <span
+                    className={`block text-[13px] ${
+                      examType === tId ? "text-white/85" : "text-ink/65"
+                    }`}
+                  >
+                    {note}
+                  </span>
                 </button>
               ))}
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-semibold text-slate-600">
-                Số câu mỗi bài:
-              </span>
-              <div className="flex gap-1">
-                {(
-                  [
-                    ["standard", "Vừa"],
-                    ["extended", "Nhiều"],
-                    ["intensive", "Chuyên sâu"],
-                  ] as [ReviewDensity, string][]
-                ).map(([dId, dLabel]) => (
-                  <button
-                    key={dId}
-                    type="button"
-                    onClick={() => setReviewDensity(dId)}
-                    className={`px-2 py-1 rounded-lg font-bold border cursor-pointer text-[11px] ${
-                      reviewDensity === dId
-                        ? "bg-indigo-600 text-white border-indigo-600"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    {dLabel}
-                  </button>
-                ))}
-              </div>
+            <div className="space-y-1.5">
+              <div className="font-semibold">Số câu mỗi bài</div>
+              <Segmented
+                label="Số câu mỗi bài"
+                options={[
+                  ["standard", "Vừa"],
+                  ["extended", "Nhiều"],
+                  ["intensive", "Chuyên sâu"],
+                ]}
+                value={reviewDensity}
+                onChange={setReviewDensity}
+              />
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-semibold text-slate-600">
-                Trộn nhiều mã đề (Test 1, 2, 3):
-              </span>
-              <div className="flex gap-1">
-                {[1, 2, 3].map((cnt) => (
-                  <button
-                    key={cnt}
-                    type="button"
-                    onClick={() => setVariantCount(cnt)}
-                    className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
-                      variantCount === cnt
-                        ? "bg-amber-500 text-slate-950 border-amber-500"
-                        : "bg-slate-50 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {cnt} đề
-                  </button>
-                ))}
-              </div>
+            <div className="space-y-1.5">
+              <div className="font-semibold">Số mã đề trộn</div>
+              <Segmented
+                label="Số mã đề trộn"
+                options={[
+                  [1, "1 đề"],
+                  [2, "2 đề"],
+                  [3, "3 đề"],
+                ]}
+                value={variantCount}
+                onChange={setVariantCount}
+              />
             </div>
-          </div>
+          </section>
 
           {bookId === "custom" ? (
-            <div className="space-y-2 p-3 rounded-xl bg-amber-50/60 border border-amber-200">
-              <div className="font-extrabold text-amber-950">
-                4. Nhập Từ Vựng &amp; Mẫu Câu Tùy Chỉnh
-              </div>
+            <section className="space-y-2">
+              <h2 className="studio-heading">Từ vựng và mẫu câu của bạn</h2>
               <input
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
                 placeholder="Tên bài kiểm tra..."
-                className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white font-bold"
+                aria-label="Tên bài kiểm tra"
+                className={`${fieldClass} font-semibold`}
               />
               <textarea
                 rows={4}
                 value={customVocab}
                 onChange={(e) => setCustomVocab(e.target.value)}
                 placeholder="từ tiếng Anh : nghĩa tiếng Việt"
-                className="w-full p-2 rounded-lg border border-amber-300 bg-white font-mono text-[11px]"
+                className={fieldClass}
               />
               <textarea
                 rows={3}
                 value={customPatterns}
                 onChange={(e) => setCustomPatterns(e.target.value)}
                 placeholder="Question? - Answer. | Nghĩa tiếng Việt"
-                className="w-full p-2 rounded-lg border border-amber-300 bg-white font-mono text-[11px]"
+                className={fieldClass}
               />
-            </div>
+            </section>
           ) : (
-            <div className="space-y-1.5">
+            <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="font-extrabold text-slate-800">
-                  4. Phạm vi Unit ({selectedUnitIds.length}/{availableUnits.length})
-                </label>
-                <div className="flex gap-2 text-[11px] font-bold text-indigo-600">
+                <h2 className="studio-heading">
+                  Unit ({selectedUnitIds.length}/{availableUnits.length})
+                </h2>
+                <div className="flex gap-1 text-[13px] font-semibold text-brand">
                   <button
                     type="button"
                     onClick={() =>
                       setSelectedUnitIds(availableUnits.map((u) => u.id))
                     }
-                    className="hover:underline cursor-pointer"
+                    className="min-h-9 px-2.5 rounded-lg hover:bg-brand-soft cursor-pointer"
                   >
                     Cả kỳ
                   </button>
@@ -899,34 +779,34 @@ export function ExamStudioApp() {
                         availableUnits[0] ? [availableUnits[0].id] : []
                       )
                     }
-                    className="hover:underline cursor-pointer"
+                    className="min-h-9 px-2.5 rounded-lg hover:bg-brand-soft cursor-pointer"
                   >
                     1 Unit
                   </button>
                 </div>
               </div>
 
-              <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50">
+              <div className="max-h-64 overflow-y-auto border border-ink/15 rounded-2xl p-1.5">
                 {availableUnits.map((u) => {
                   const checked = selectedUnitIds.includes(u.id);
                   return (
                     <label
                       key={u.id}
-                      className={`flex items-start gap-2 px-2.5 py-1.5 cursor-pointer hover:bg-indigo-50/40 ${
-                        checked ? "bg-indigo-50/80" : ""
+                      className={`flex items-start gap-3 px-3 py-2 rounded-xl cursor-pointer ${
+                        checked ? "bg-brand-soft" : "hover:bg-brand-soft/60"
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleUnit(u.id)}
-                        className="mt-0.5"
+                        className="mt-0.5 w-4.5 h-4.5 accent-brand"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="font-bold text-slate-800 truncate">
+                        <div className="font-semibold truncate">
                           {u.title}
                         </div>
-                        <div className="text-[10.5px] text-slate-500 truncate">
+                        <div className="text-[13px] text-ink/65 truncate">
                           {u.topicVi} ({u.vocabulary.length} từ)
                         </div>
                       </div>
@@ -934,18 +814,19 @@ export function ExamStudioApp() {
                   );
                 })}
               </div>
-            </div>
+            </section>
           )}
 
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
+          <section className="border border-ink/15 rounded-2xl overflow-hidden">
             <button
               type="button"
               onClick={() => setShowMatrixPicker(!showMatrixPicker)}
-              className="w-full px-3 py-2 bg-slate-50 flex items-center justify-between font-extrabold text-slate-800 cursor-pointer"
+              aria-expanded={showMatrixPicker}
+              className="w-full min-h-12 px-4 flex items-center justify-between font-semibold hover:bg-brand-soft cursor-pointer"
             >
               <span className="flex items-center gap-1.5">
-                <CheckSquare className="w-4 h-4 text-indigo-600" />
-                5. Ma Trận Dạng Bài ({exerciseTypes.length} bài
+                <CheckSquare className="w-4.5 h-4.5 text-brand" />
+                Dạng bài ({exerciseTypes.length} bài
                 {activeExam
                   ? ` • ${activeExam.exercises.reduce(
                       (s, ex) => s + ex.items.length,
@@ -961,36 +842,35 @@ export function ExamStudioApp() {
               )}
             </button>
             {showMatrixPicker && (
-              <div className="max-h-52 overflow-y-auto p-2 space-y-1 bg-white">
+              <div className="max-h-72 overflow-y-auto p-2 border-t border-ink/10">
                 {EXERCISE_CATALOG.map((item) => (
                   <label
                     key={item.type}
-                    className="flex items-start gap-2 p-1 rounded hover:bg-slate-50 cursor-pointer"
+                    className="flex items-start gap-3 px-2 py-2 rounded-lg hover:bg-brand-soft cursor-pointer"
                   >
                     <input
                       type="checkbox"
                       checked={exerciseTypes.includes(item.type)}
                       onChange={() => toggleExerciseType(item.type)}
-                      className="mt-0.5"
+                      className="mt-0.5 w-4.5 h-4.5 shrink-0 accent-brand"
                     />
-                    <span className="text-[11px] text-slate-700 font-medium">
+                    <span className="text-[13px]">
                       {item.labelVi}
                     </span>
                   </label>
                 ))}
               </div>
             )}
-          </div>
+          </section>
 
-          <div className="space-y-2 p-3 rounded-xl bg-purple-50/50 border border-purple-200">
-            <div className="font-extrabold text-purple-950">
-              6. Nguồn Góc Đề &amp; Tiêu Đề Trường
-            </div>
+          <section className="space-y-3">
+            <h2 className="studio-heading">Thông tin in trên đề</h2>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-0.5">
-                Nguồn hiển thị ở góc đề &amp; chân trang:
+              <label htmlFor="credit" className="block text-[13px] font-semibold mb-1">
+                Tên ở góc đề và chân trang
               </label>
               <input
+                id="credit"
                 value={authorCredit}
                 onChange={(e) => {
                   setAuthorCredit(e.target.value);
@@ -1004,14 +884,15 @@ export function ExamStudioApp() {
                     });
                   }
                 }}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-purple-300 bg-white font-bold text-purple-950"
+                className={fieldClass}
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-0.5">
-                Tên trường / lớp (Tùy chọn):
+              <label htmlFor="school" className="block text-[13px] font-semibold mb-1">
+                Trường / lớp (tùy chọn)
               </label>
               <input
+                id="school"
                 value={schoolName}
                 onChange={(e) => {
                   setSchoolName(e.target.value);
@@ -1026,14 +907,15 @@ export function ExamStudioApp() {
                   }
                 }}
                 placeholder="VD: TRƯỜNG TIỂU HỌC KIM ĐỒNG"
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                className={fieldClass}
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-0.5">
-                Link QR File Nghe in lên góc đề (Tùy chọn):
+              <label htmlFor="qr" className="block text-[13px] font-semibold mb-1">
+                Link file nghe để in mã QR (tùy chọn)
               </label>
               <input
+                id="qr"
                 value={audioQrUrl}
                 onChange={(e) => {
                   setAudioQrUrl(e.target.value);
@@ -1048,16 +930,21 @@ export function ExamStudioApp() {
                   }
                 }}
                 placeholder="https://drive.google.com/..."
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                className={fieldClass}
               />
             </div>
+          </section>
           </div>
 
+          <div className="sticky bottom-0 p-4 bg-white border-t border-ink/10">
           <button
             type="button"
             disabled={generating}
-            onClick={handleGenerateExam}
-            className="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 hover:opacity-95 disabled:opacity-60 text-white font-black text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+            onClick={() => {
+              setMobilePane("paper");
+              void handleGenerateExam();
+            }}
+            className="w-full min-h-13 rounded-2xl bg-coral hover:bg-coral-dark disabled:opacity-60 text-white font-display font-bold text-lg transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {generating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1065,23 +952,113 @@ export function ExamStudioApp() {
               <Sparkles className="w-4 h-4" />
             )}
             {generating
-              ? "Đang Sinh Bộ Đề Chuẩn SGK..."
+              ? "Đang tạo đề..."
               : variantCount > 1
-              ? `Tạo ${variantCount} Mã Đề Mới`
-              : "Tạo Đề Thi Mới Ngay"}
+              ? `Tạo ${variantCount} mã đề mới`
+              : "Tạo đề mới"}
           </button>
+          </div>
         </aside>
 
         {/* RIGHT A4 LIVE PREVIEW CANVAS */}
-        <main className="print-container flex-1 p-6 overflow-y-auto">
+        <main
+          className={`print-container ${
+            mobilePane === "paper" ? "block" : "hidden"
+          } lg:block print:block flex-1 min-w-0 p-3 sm:p-6`}
+        >
+          <div className="no-print lg:sticky lg:top-20 z-10 max-w-[860px] mx-auto mb-4 p-1.5 rounded-2xl bg-white shadow-[0_6px_24px_rgb(22_32_74/0.12)] flex flex-wrap items-center justify-between gap-1">
+            <div className="flex flex-wrap items-center gap-1">
+              <ToolButton
+                icon={<Edit3 className="w-4 h-4" />}
+                pressed={editMode}
+                onClick={() => setEditMode(!editMode)}
+              >
+                {editMode ? "Đang sửa" : "Sửa đề"}
+              </ToolButton>
+              {editMode && (
+                <ToolButton
+                  icon={<Save className="w-4 h-4" />}
+                  tone="sun"
+                  onClick={handleSaveEdits}
+                >
+                  Lưu
+                </ToolButton>
+              )}
+              <ToolButton
+                icon={<KeyRound className="w-4 h-4" />}
+                pressed={showAnswerKeySheet}
+                onClick={() => setShowAnswerKeySheet(!showAnswerKeySheet)}
+              >
+                Đáp án
+              </ToolButton>
+              <ToolButton
+                icon={
+                  synthesizingAudio ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )
+                }
+                disabled={!activeExam || synthesizingAudio}
+                onClick={handleListeningAudioAction}
+              >
+                {synthesizingAudio ? "Đang tạo..." : "File nghe"}
+              </ToolButton>
+              <ToolButton
+                icon={
+                  comfyRunningCount > 0 ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )
+                }
+                disabled={!activeExam}
+                onClick={() => setShowAiModal(true)}
+              >
+                {comfyRunningCount > 0 ? `Tranh AI (${comfyRunningCount})` : "Tranh AI"}
+              </ToolButton>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              <ToolButton
+                icon={<FileDown className="w-4 h-4" />}
+                disabled={exportingDocx || !activeExam}
+                onClick={handleDownloadDocx}
+              >
+                Word
+              </ToolButton>
+              <ToolButton
+                icon={
+                  exportingZip ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Archive className="w-4 h-4" />
+                  )
+                }
+                title="Tải trọn bộ: đề, đáp án và file nghe"
+                disabled={exportingZip || !activeExam}
+                onClick={handleDownloadZipBundle}
+              >
+                Trọn bộ ZIP
+              </ToolButton>
+              <ToolButton
+                icon={<Printer className="w-4 h-4" />}
+                tone="brand"
+                disabled={!activeExam}
+                onClick={() => window.print()}
+              >
+                In / PDF
+              </ToolButton>
+            </div>
+          </div>
+
           <div className="no-print max-w-[210mm] mx-auto mb-4 space-y-2.5">
             {bannerMsg && (
-              <div className="px-4 py-2.5 rounded-xl bg-indigo-950 text-indigo-100 text-xs font-semibold flex items-center justify-between shadow">
+              <div role="status" className="px-4 py-2 rounded-2xl bg-ink text-white text-sm flex items-center justify-between">
                 <span>{bannerMsg}</span>
                 <button
                   type="button"
                   onClick={() => setBannerMsg("")}
-                  className="text-indigo-300 hover:text-white ml-4 cursor-pointer"
+                  className="min-h-9 px-2 text-sun font-semibold hover:underline ml-4 cursor-pointer"
                 >
                   Đóng
                 </button>
@@ -1089,22 +1066,22 @@ export function ExamStudioApp() {
             )}
 
             {activeAudioUrl && (
-              <div className="px-4 py-2.5 rounded-xl bg-white border-2 border-orange-300 shadow-sm flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-orange-900">
-                  <Volume2 className="w-4 h-4 text-orange-600" />
-                  <span>Trình phát bài nghe (Đọc 2 lần): {activeAudioLabel}</span>
+              <div className="px-4 py-3 rounded-2xl bg-white flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <Volume2 className="w-5 h-5 shrink-0 text-coral" />
+                  <span>{activeAudioLabel}</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <audio
                     ref={audioPlayerRef}
                     controls
                     src={activeAudioUrl}
-                    className="h-8 w-64"
+                    className="h-10 w-64 max-w-full"
                   />
                   <a
                     href={activeAudioUrl}
                     download="Listening_Audio_2x_MsThu.wav"
-                    className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold flex items-center gap-1"
+                    className="min-h-10 px-3 rounded-xl bg-brand hover:bg-brand-dark text-white text-[13px] font-semibold flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Tải .wav
@@ -1114,29 +1091,22 @@ export function ExamStudioApp() {
             )}
 
             {variants.length > 1 && (
-              <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl shadow-xs border border-slate-200 w-fit">
-                <span className="text-xs font-bold text-slate-500 px-2">
-                  Chuyển mã đề:
-                </span>
-                {variants.map((v, idx) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => setActiveVariantIdx(idx)}
-                    className={`px-3.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${
-                      activeVariantIdx === idx
-                        ? "bg-indigo-600 text-white shadow-2xs"
-                        : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    {v.branding.variantLabel}
-                  </button>
-                ))}
+              <div className="w-fit">
+                <Segmented
+                  label="Chuyển mã đề"
+                  options={variants.map((v, idx): [number, string] => [
+                    idx,
+                    v.branding.variantLabel,
+                  ])}
+                  value={activeVariantIdx}
+                  onChange={setActiveVariantIdx}
+                />
               </div>
             )}
           </div>
 
           {activeExam ? (
+            <div className="a4-fit">
             <A4ExamPaper
               exam={activeExam}
               editMode={editMode}
@@ -1147,11 +1117,12 @@ export function ExamStudioApp() {
               onRequestComfyRender={handleRequestSingleComfy}
               onRequestExerciseAudio={handleSynthesizeSingleExercise}
             />
+            </div>
           ) : (
-            <div className="no-print max-w-md mx-auto mt-24 text-center text-slate-500 space-y-3">
-              <Eye className="w-10 h-10 mx-auto text-slate-400" />
+            <div className="no-print max-w-md mx-auto mt-24 text-center text-ink space-y-3">
+              <Eye className="w-10 h-10 mx-auto text-brand" />
               <p className="font-bold text-sm">
-                Chọn Bộ Sách, Khối Lớp &amp; Unit bên trái rồi bấm &ldquo;Tạo Đề Thi Mới Ngay&rdquo;
+                Chọn sách, lớp và Unit rồi bấm &ldquo;Tạo đề mới&rdquo;
               </p>
             </div>
           )}
@@ -1159,16 +1130,16 @@ export function ExamStudioApp() {
       </div>
 
       {showSavedDrawer && (
-        <div className="no-print fixed inset-0 z-40 bg-slate-950/50 flex justify-end">
+        <div className="no-print fixed inset-0 z-40 bg-ink/60 flex justify-end">
           <div className="bg-white w-full max-w-md h-full shadow-2xl p-5 flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="font-black text-sm text-slate-900">
-                Kho Đề Đã Lưu ({savedExams.length})
+              <h3 className="font-display font-bold text-xl text-ink">
+                Kho đề đã lưu ({savedExams.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setShowSavedDrawer(false)}
-                className="text-xs font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
+                className="min-h-10 px-3 rounded-xl text-sm font-semibold text-brand hover:bg-brand-soft cursor-pointer"
               >
                 Đóng
               </button>
@@ -1186,26 +1157,27 @@ export function ExamStudioApp() {
                       setActiveVariantIdx(0);
                       setShowSavedDrawer(false);
                     }}
-                    className="text-left flex-1 cursor-pointer hover:text-indigo-700"
+                    className="text-left flex-1 cursor-pointer hover:text-brand"
                   >
-                    <div className="text-xs font-extrabold text-slate-900">
+                    <div className="text-sm font-semibold">
                       {item.branding.examTitle} ({item.branding.variantLabel})
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[13px] text-ink/65">
                       {item.branding.examSubtitle}
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteSaved(item.id)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                    aria-label="Xóa đề này"
+                    className="p-2.5 rounded-xl text-ink/55 hover:bg-brand-soft hover:text-coral cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               ))}
               {savedExams.length === 0 && (
-                <div className="py-12 text-center text-xs text-slate-400">
+                <div className="py-12 text-center text-sm text-ink/65">
                   Chưa có đề nào trong kho.
                 </div>
               )}
