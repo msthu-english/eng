@@ -225,11 +225,8 @@ export function getPresetExercises(
 }
 
 export function getRecommendedTheme(
-  examType: ExamType,
-  grade: GradeLevel
+  _examType?: ExamType,
+  _grade?: GradeLevel
 ): ExamThemeId {
-  if (examType === "unit-15m") return "vibrant-cards";
-  if (examType === "review-outline")
-    return grade <= 3 ? "pastel-frame" : "navy-academic";
-  return "periodic-peach";
+  return "vibrant-cards";
 }

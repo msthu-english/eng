@@ -206,7 +206,7 @@ export async function generateExamVariant(
   const rng = createRng(seedBase);
 
   const settings = clientGetSettings();
-  const theme = opts.theme || getRecommendedTheme(opts.examType, opts.grade);
+  const theme: ExamThemeId = "vibrant-cards";
   const chosenExercises =
     opts.exerciseTypes && opts.exerciseTypes.length > 0
       ? opts.exerciseTypes
@@ -279,8 +279,7 @@ export async function generateExamVariant(
     academicYear: opts.brandingOverrides?.academicYear || "2026 – 2027",
     showCornerCredit: opts.brandingOverrides?.showCornerCredit ?? true,
     showScoreBox: opts.brandingOverrides?.showScoreBox ?? true,
-    showExampleRow:
-      opts.brandingOverrides?.showExampleRow ?? (theme === "navy-academic"),
+    showExampleRow: opts.brandingOverrides?.showExampleRow ?? false,
     audioQrUrl: opts.brandingOverrides?.audioQrUrl || "",
   };
 

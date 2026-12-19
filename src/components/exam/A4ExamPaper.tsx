@@ -51,7 +51,7 @@ export function A4ExamPaper({
   }, [exam.branding.audioQrUrl]);
 
   const credit = exam.branding.authorCredit || "Ms Thư - English";
-  const theme = exam.theme;
+  const displayExam: GeneratedExam = { ...exam, theme: "vibrant-cards" };
 
   const updateBranding = (patch: Partial<GeneratedExam["branding"]>) => {
     onUpdateExam({
@@ -90,7 +90,6 @@ export function A4ExamPaper({
   };
 
   const isWideExercise = (ex: ExamExercise): boolean => {
-    if (theme !== "vibrant-cards") return true;
     return (
       ex.type === "unit-theory" ||
       ex.type === "listen-number" ||
@@ -104,12 +103,7 @@ export function A4ExamPaper({
     );
   };
 
-  const pageOuterClass =
-    theme === "pastel-frame"
-      ? "a4-page shadow-xl rounded-2xl p-5 bg-white"
-      : theme === "navy-academic"
-      ? "a4-page shadow-xl rounded-sm p-8 bg-white font-academic"
-      : "a4-page shadow-xl rounded-lg p-6 bg-white";
+  const pageOuterClass = "a4-page shadow-xl rounded-lg p-6 bg-white";
 
   return (
     <div className="space-y-8">
@@ -123,14 +117,7 @@ export function A4ExamPaper({
           </div>
         )}
 
-        {/* Inner Pastel Frame wrapper when theme === 'pastel-frame' */}
-        <div
-          className={
-            theme === "pastel-frame"
-              ? "border-4 border-purple-300 rounded-3xl p-5 relative ring-2 ring-purple-200 ring-offset-2 min-h-[275mm] flex flex-col justify-between"
-              : "min-h-[275mm] flex flex-col justify-between relative"
-          }
-        >
+        <div className="min-h-[275mm] flex flex-col justify-between relative">
           <div>
             {/* TOP CORNER SOURCE ATTRIBUTION ("Ms Thư - English") */}
             {exam.branding.showCornerCredit && (
@@ -156,17 +143,7 @@ export function A4ExamPaper({
                   )}
                 </span>
 
-                <div
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold tracking-tight ${
-                    theme === "pastel-frame"
-                      ? "bg-purple-100 text-purple-800 border border-purple-300"
-                      : theme === "periodic-peach"
-                      ? "bg-orange-100 text-orange-900 border border-orange-300"
-                      : theme === "navy-academic"
-                      ? "bg-slate-100 text-blue-950 border border-blue-900/30"
-                      : "bg-amber-100 text-amber-900 border border-amber-300"
-                  }`}
-                >
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold tracking-tight bg-amber-100 text-amber-900 border border-amber-300">
                   <Star className="w-3 h-3 fill-current" />
                   {editMode ? (
                     <input
@@ -183,45 +160,21 @@ export function A4ExamPaper({
               </div>
             )}
 
-            {/* THEME-SPECIFIC HEADER */}
-            {renderExamHeader(exam, editMode, updateBranding, qrDataUrl)}
+            {/* THEME 1 HEADER (VIBRANT CARDS) */}
+            {renderExamHeader(displayExam, editMode, updateBranding, qrDataUrl)}
 
-            {/* EXERCISES BODY */}
-            <div
-              className={
-                theme === "vibrant-cards"
-                  ? "grid grid-cols-2 gap-3.5 mt-3 items-start"
-                  : "space-y-4 mt-4"
-              }
-            >
-              {exam.exercises.map((ex, idx) => {
-                const prevPart = idx > 0 ? exam.exercises[idx - 1].part : "";
-                const showPartBanner =
-                  theme === "periodic-peach" && ex.part !== prevPart;
-
+            {/* EXERCISES BODY (2-Column Vibrant Cards Grid) */}
+            <div className="grid grid-cols-2 gap-3.5 mt-3 items-start">
+              {displayExam.exercises.map((ex) => {
                 return (
                   <React.Fragment key={ex.id}>
-                    {showPartBanner && (
-                      <div className="col-span-2 mt-2 mb-1">
-                        <div className="inline-block bg-[#FBD4A4] text-orange-950 font-extrabold text-xs uppercase tracking-wider px-4 py-1.5 rounded-full border border-orange-300 shadow-2xs">
-                          {ex.part === "LISTENING"
-                            ? "PART I — LISTENING"
-                            : ex.part === "READING_WRITING"
-                            ? "PART II — READING AND WRITING"
-                            : ex.part === "SPEAKING"
-                            ? "PART III — SPEAKING"
-                            : "PART 0 — VOCABULARY & SENTENCE PATTERNS"}
-                        </div>
-                      </div>
-                    )}
-
                     <div
                       className={`${
                         isWideExercise(ex) ? "col-span-2" : "col-span-1"
                       } avoid-break`}
                     >
                       {renderExerciseCard(
-                        exam,
+                        displayExam,
                         ex,
                         editMode,
                         synthesizingExId === ex.id,
@@ -246,7 +199,7 @@ export function A4ExamPaper({
               </span>
             </div>
 
-            {exam.branding.showScoreBox && theme === "vibrant-cards" && (
+            {exam.branding.showScoreBox && (
               <div className="px-4 py-1 rounded-full border-2 border-indigo-200 bg-indigo-50/70 font-extrabold text-indigo-950 text-xs">
                 Total score: _________ / {exam.branding.totalScore}
               </div>

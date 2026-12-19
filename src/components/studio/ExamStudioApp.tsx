@@ -16,7 +16,6 @@ import {
   Layers,
   Loader2,
   LogOut,
-  Palette,
   Printer,
   Save,
   Settings,
@@ -55,7 +54,6 @@ import {
 import {
   EXERCISE_CATALOG,
   getPresetExercises,
-  getRecommendedTheme,
 } from "@/lib/generator/presets";
 import type {
   AppUser,
@@ -72,37 +70,7 @@ import type {
   Semester,
 } from "@/types/exam";
 
-const THEME_OPTIONS: {
-  id: ExamThemeId;
-  name: string;
-  desc: string;
-  accent: string;
-}[] = [
-  {
-    id: "vibrant-cards",
-    name: "1. Thẻ Màu 2 Cột (Vibrant Cards)",
-    desc: "Kiểu phiếu Unit Test 15p hiện đại, 2 cột thẻ bo góc đa sắc",
-    accent: "border-rose-400 bg-rose-50 text-rose-900",
-  },
-  {
-    id: "pastel-frame",
-    name: "2. Khung Đôi Pastel (Cute Pastel)",
-    desc: "Viền đôi tím pastel dễ thương, rất hợp Lớp 1–3 & Booklet ôn tập",
-    accent: "border-purple-400 bg-purple-50 text-purple-900",
-  },
-  {
-    id: "periodic-peach",
-    name: "3. Đề Thi Học Kỳ Chuẩn 4 Kỹ Năng",
-    desc: "Phong cách cam đào GLS chuẩn thi Giữa kỳ / Cuối kỳ + Speaking",
-    accent: "border-orange-400 bg-orange-50 text-orange-900",
-  },
-  {
-    id: "navy-academic",
-    name: "4. Đề Cương Xanh Navy (Tiết Kiệm Mực)",
-    desc: "Chữ có chân học thuật, rõ nét khi photo đen trắng, có câu Example",
-    accent: "border-blue-500 bg-blue-50 text-blue-950",
-  },
-];
+const LOCKED_THEME: ExamThemeId = "vibrant-cards";
 
 export function ExamStudioApp() {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -126,7 +94,6 @@ export function ExamStudioApp() {
 
   const [examType, setExamType] = useState<ExamType>("unit-15m");
   const [reviewDensity, setReviewDensity] = useState<ReviewDensity>("standard");
-  const [theme, setTheme] = useState<ExamThemeId>("vibrant-cards");
   const [exerciseTypes, setExerciseTypes] = useState<ExerciseType[]>(
     getPresetExercises(3, "unit-15m")
   );
@@ -191,7 +158,6 @@ export function ExamStudioApp() {
     setGrade(nextGrade);
     setExamType(nextType);
     setExerciseTypes(getPresetExercises(nextGrade, nextType));
-    setTheme(getRecommendedTheme(nextType, nextGrade));
     setReviewDensity(nextType === "review-outline" ? "extended" : "standard");
   };
 
@@ -231,7 +197,7 @@ export function ExamStudioApp() {
           units,
           examType,
           reviewDensity,
-          theme,
+          theme: LOCKED_THEME,
           exerciseTypes,
           variantIndex: v,
           brandingOverrides: {
@@ -270,7 +236,6 @@ export function ExamStudioApp() {
     selectedUnitIds,
     examType,
     reviewDensity,
-    theme,
     exerciseTypes,
     variantCount,
     authorCredit,
@@ -972,35 +937,6 @@ export function ExamStudioApp() {
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <label className="font-extrabold text-slate-800 flex items-center gap-1.5">
-              <Palette className="w-4 h-4 text-indigo-600" />
-              5. Giao Diện Trang Đề A4 (Đổi Tức Thì)
-            </label>
-            <div className="space-y-1.5">
-              {THEME_OPTIONS.map((th) => (
-                <button
-                  key={th.id}
-                  type="button"
-                  onClick={() => {
-                    setTheme(th.id);
-                    if (activeExam) {
-                      handleUpdateActiveExam({ ...activeExam, theme: th.id });
-                    }
-                  }}
-                  className={`w-full p-2 rounded-xl border text-left transition cursor-pointer ${
-                    (activeExam?.theme || theme) === th.id
-                      ? `${th.accent} border-2 shadow-2xs`
-                      : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
-                  }`}
-                >
-                  <div className="font-extrabold">{th.name}</div>
-                  <div className="text-[10.5px] opacity-80">{th.desc}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="border border-slate-200 rounded-xl overflow-hidden">
             <button
               type="button"
@@ -1009,7 +945,7 @@ export function ExamStudioApp() {
             >
               <span className="flex items-center gap-1.5">
                 <CheckSquare className="w-4 h-4 text-indigo-600" />
-                6. Ma Trận Dạng Bài ({exerciseTypes.length} bài
+                5. Ma Trận Dạng Bài ({exerciseTypes.length} bài
                 {activeExam
                   ? ` • ${activeExam.exercises.reduce(
                       (s, ex) => s + ex.items.length,
@@ -1048,7 +984,7 @@ export function ExamStudioApp() {
 
           <div className="space-y-2 p-3 rounded-xl bg-purple-50/50 border border-purple-200">
             <div className="font-extrabold text-purple-950">
-              7. Nguồn Góc Đề &amp; Tiêu Đề Trường
+              6. Nguồn Góc Đề &amp; Tiêu Đề Trường
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-0.5">
