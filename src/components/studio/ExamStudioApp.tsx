@@ -30,7 +30,7 @@ import { AiIllustrationModal } from "@/components/studio/AiIllustrationModal";
 import { AuthScreen } from "@/components/studio/AuthScreen";
 import {
   buildBrowserExamZipBlob,
-  renderIllustrationViaBrowserComfy,
+  renderAiIllustrationDetailed,
   synthesizeDoubleReadExerciseWav,
 } from "@/lib/client/browser-media";
 import {
@@ -397,28 +397,37 @@ export function ExamStudioApp() {
   const handleRequestSingleComfy = async (item: QuestionItem) => {
     if (!item.visualKey || !activeExam) return;
     setComfyRunningCount((c) => c + 1);
-    setBannerMsg(`Đang gọi ComfyUI vẽ tranh "${item.visualKey}"...`);
+    setBannerMsg(`Đang vẽ tranh AI cho "${item.visualKey}"...`);
     try {
-      const dataUrl = await renderIllustrationViaBrowserComfy(
+      const res = await renderAiIllustrationDetailed(
         item.visualKey,
         item.imagePrompt || item.visualKey.replace(/_/g, " ")
       );
-      if (dataUrl) {
+      if (res.ok && res.dataUrl) {
         const nextExam: GeneratedExam = {
           ...activeExam,
           exercises: activeExam.exercises.map((ex) => ({
             ...ex,
             items: ex.items.map((it) =>
-              it.visualKey === item.visualKey ? { ...it, imageUrl: dataUrl } : it
+              it.visualKey === item.visualKey ? { ...it, imageUrl: res.dataUrl! } : it
             ),
           })),
         };
         handleUpdateActiveExam(nextExam);
         if (user) clientSaveExam(nextExam, user.id);
-        setBannerMsg(`Đã vẽ xong tranh AI cho "${item.visualKey}"!`);
+        setBannerMsg(
+          `Đã vẽ xong tranh AI cho "${item.visualKey}" (${
+            res.engine === "local-comfy"
+              ? "ComfyUI RTX 4070"
+              : res.engine === "pollinations-flux-key"
+              ? "Cloud Flux.1"
+              : "Cloud AI Miễn Phí 24/7"
+          })!`
+        );
       } else {
         setBannerMsg(
-          "Không kết nối được ComfyUI tại 127.0.0.1:8188 (cần bật ComfyUI kèm --enable-cors-header trên PC). Đang giữ bộ tranh Vector Clipart chuẩn SGK!"
+          res.error ||
+            "Không thể vẽ tranh AI lúc này. Đang giữ bộ tranh chuẩn SGK!"
         );
       }
     } finally {
@@ -445,15 +454,16 @@ export function ExamStudioApp() {
 
     setComfyRunningCount(targets.length);
     for (const t of targets) {
-      const dataUrl = await renderIllustrationViaBrowserComfy(
+      const res = await renderAiIllustrationDetailed(
         t.visualKey!,
         t.imagePrompt || t.visualKey!.replace(/_/g, " ")
       );
       setComfyRunningCount((c) => Math.max(0, c - 1));
-      if (!dataUrl) {
+      if (!res.ok || !res.dataUrl) {
         setComfyRunningCount(0);
         setBannerMsg(
-          "ComfyUI Local (127.0.0.1:8188) hiện đang tắt — Đang sử dụng bộ tranh Vector Clipart chuẩn SGK sắc nét!"
+          res.error ||
+            "Chế độ Cloud AI tạm bận — mở Studio Tranh AI để xem đếm ngược hoặc gắn Key Flux!"
         );
         return;
       }
@@ -463,13 +473,13 @@ export function ExamStudioApp() {
           exercises: exObj.exercises.map((ex) => ({
             ...ex,
             items: ex.items.map((it) =>
-              it.visualKey === t.visualKey ? { ...it, imageUrl: dataUrl } : it
+              it.visualKey === t.visualKey ? { ...it, imageUrl: res.dataUrl! } : it
             ),
           })),
         }))
       );
     }
-    setBannerMsg("ComfyUI đã vẽ hoàn tất toàn bộ tranh AI cho đề thi!");
+    setBannerMsg("Đã vẽ hoàn tất tranh AI cho đề thi!");
   };
 
   const handleDownloadDocx = async () => {

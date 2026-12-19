@@ -50,67 +50,252 @@ export async function checkLocalComfyBridge(): Promise<{
   return { bridgeOnline: false, comfyOnline: false };
 }
 
+const LS_CLOUD_IMAGE_KEY = "msthu_cloud_image_api_key_v1";
+
+export type AiIllustrationEngine =
+  | "local-comfy"
+  | "pollinations-flux-key"
+  | "pollinations-free";
+
+export interface RenderIllustrationResult {
+  ok: boolean;
+  dataUrl: string | null;
+  engine: AiIllustrationEngine | null;
+  retryAfterSeconds?: number;
+  error?: string;
+}
+
+export function getSavedCloudImageApiKey(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(LS_CLOUD_IMAGE_KEY)?.trim() || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setSavedCloudImageApiKey(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const trimmed = key.trim();
+    if (trimmed) {
+      window.localStorage.setItem(LS_CLOUD_IMAGE_KEY, trimmed);
+    } else {
+      window.localStorage.removeItem(LS_CLOUD_IMAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function buildTextbookPrompt(cleanPrompt: string): string {
+  return `Cute 2D children English textbook cartoon illustration of ${cleanPrompt}, Macmillan Global Success primary school workbook style, cheerful anime-cartoon cel shading, bright warm colors, isolated on clean pure white background, no text, no letters, no watermark`;
+}
+
+function parseRetryAfterSeconds(
+  headerVal: string | null,
+  bodyText: string
+): number | undefined {
+  if (headerVal) {
+    const parsed = Number.parseInt(headerVal, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const match = bodyText.match(/retry after\s+(\d+)\s*s/i);
+  if (match) {
+    const parsed = Number.parseInt(match[1], 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return undefined;
+}
+
 /**
- * Dual-Engine AI Textbook Cartoon Renderer:
+ * Multi-Tier AI Textbook Cartoon Renderer:
  * Tier 1: Local RTX 4070 ComfyUI Web Bridge (http://127.0.0.1:8189/render -> Qwen-Image 8-step) when running on host PC.
- * Tier 2: Free Zero-Key HTTPS Cloud Flux AI (CORS-enabled) converted to PNG data URL — works 24/7 on GitHub Pages across all devices!
+ * Tier 2A: Pollinations Flux.1 Schnell (gen.pollinations.ai) if user enters an optional free API key (zero wait, zero watermark).
+ * Tier 2B: Free Zero-Key HTTPS Cloud AI (image.pollinations.ai) — works 24/7 on GitHub Pages across all devices,
+ *          with automatic watermark-strip crop and HTTP 402 Retry-After reporting.
  */
-export async function renderIllustrationViaBrowserComfy(
+export async function renderAiIllustrationDetailed(
   visualKey: string,
-  rawPrompt: string
-): Promise<string | null> {
+  rawPrompt: string,
+  options?: { preferCloudOnly?: boolean; apiKey?: string }
+): Promise<RenderIllustrationResult> {
   const cleanPrompt = (rawPrompt || visualKey.replace(/_/g, " ")).trim();
+  const fullPrompt = buildTextbookPrompt(cleanPrompt);
 
   // Tier 1: Local RTX 4070 ComfyUI Bridge (port 8189 with Private Network Access CORS)
-  const bridge = await checkLocalComfyBridge();
-  if (bridge.bridgeOnline) {
-    try {
-      const res = await fetch("http://127.0.0.1:8189/render", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          visualKey,
-          prompt: cleanPrompt,
-        }),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { ok?: boolean; dataUrl?: string };
-        if (json.ok && json.dataUrl) {
-          clientSaveCachedAsset(visualKey, json.dataUrl);
-          return json.dataUrl;
+  if (!options?.preferCloudOnly) {
+    const bridge = await checkLocalComfyBridge();
+    if (bridge.bridgeOnline) {
+      try {
+        const res = await fetch("http://127.0.0.1:8189/render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            visualKey,
+            prompt: cleanPrompt,
+          }),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { ok?: boolean; dataUrl?: string };
+          if (json.ok && json.dataUrl) {
+            clientSaveCachedAsset(visualKey, json.dataUrl);
+            return {
+              ok: true,
+              dataUrl: json.dataUrl,
+              engine: "local-comfy",
+            };
+          }
         }
+      } catch {
+        // Fall through to Tier 2 Cloud AI
       }
-    } catch {
-      // Fall through to Tier 2 Cloud Flux AI
     }
   }
 
-  // Tier 2: Free HTTPS Cloud Flux AI Cartoon Generator (works on every browser/phone 24/7 with zero setup!)
+  const seed = Math.floor(Math.random() * 1_000_000);
+  const apiKey = (options?.apiKey ?? getSavedCloudImageApiKey()).trim();
+
+  // Tier 2A: Authenticated Pollinations Flux.1 Schnell (optional free key -> fast, true Flux, no watermark, no 45s cap)
+  if (apiKey) {
+    try {
+      const fluxUrl = `https://gen.pollinations.ai/image/${encodeURIComponent(
+        fullPrompt
+      )}?model=black-forest-labs/flux.1-schnell&width=512&height=512&nologo=true&seed=${seed}`;
+      const res = await fetch(fluxUrl, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (res.ok && res.headers.get("content-type")?.startsWith("image/")) {
+        const blob = await res.blob();
+        const pngDataUrl = await rasterizeBlobToPngDataUrl(blob, 256, 0);
+        if (pngDataUrl) {
+          clientSaveCachedAsset(visualKey, pngDataUrl);
+          return {
+            ok: true,
+            dataUrl: pngDataUrl,
+            engine: "pollinations-flux-key",
+          };
+        }
+      }
+      const errText = await res.text().catch(() => "");
+      if (res.status === 401 || res.status === 403) {
+        return {
+          ok: false,
+          dataUrl: null,
+          engine: "pollinations-flux-key",
+          error:
+            "API Key Pollinations không hợp lệ hoặc hết quyền. Hãy kiểm tra lại tại enter.pollinations.ai hoặc xoá key để dùng chế độ miễn phí.",
+        };
+      }
+      if (res.status === 402 || res.status === 429) {
+        return {
+          ok: false,
+          dataUrl: null,
+          engine: "pollinations-flux-key",
+          retryAfterSeconds: parseRetryAfterSeconds(
+            res.headers.get("Retry-After"),
+            errText
+          ),
+          error:
+            "API Key Pollinations đã chạm giới hạn/tín dụng tạm thời. Vui lòng chờ ít giây hoặc xoá key để dùng chế độ miễn phí.",
+        };
+      }
+      return {
+        ok: false,
+        dataUrl: null,
+        engine: "pollinations-flux-key",
+        error: `Cloud Flux AI trả về lỗi HTTP ${res.status}. Vui lòng thử lại.`,
+      };
+    } catch {
+      return {
+        ok: false,
+        dataUrl: null,
+        engine: "pollinations-flux-key",
+        error:
+          "Không thể kết nối Cloud Flux AI (kiểm tra mạng Internet hoặc thử tắt trình chặn quảng cáo).",
+      };
+    }
+  }
+
+  // Tier 2B: Free Zero-Key HTTPS Cloud AI (works 24/7 on every browser/phone with zero setup!)
   try {
-    const seed = Math.floor(Math.random() * 1_000_000);
-    const fullPrompt = `Cute 2D children English textbook cartoon illustration of ${cleanPrompt}, Macmillan Global Success primary school workbook style, cheerful anime-cartoon cel shading, bright warm colors, isolated on clean pure white background, no text, no letters, no watermark`;
     const cloudUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
       fullPrompt
     )}?width=384&height=384&nologo=true&seed=${seed}`;
 
     const res = await fetch(cloudUrl);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      if (res.status === 402 || res.status === 429) {
+        const waitSec =
+          parseRetryAfterSeconds(res.headers.get("Retry-After"), errText) ?? 45;
+        return {
+          ok: false,
+          dataUrl: null,
+          engine: "pollinations-free",
+          retryAfterSeconds: waitSec,
+          error: `Máy chủ AI miễn phí giới hạn 1 tranh / 45 giây mỗi mạng. Vui lòng chờ ${waitSec}s rồi thử lại (hoặc dán API Key miễn phí để vẽ liên tục không chờ).`,
+        };
+      }
+      return {
+        ok: false,
+        dataUrl: null,
+        engine: "pollinations-free",
+        error: `Máy chủ Cloud AI miễn phí tạm thời lỗi (HTTP ${res.status}). Vui lòng thử lại sau ít giây.`,
+      };
+    }
+
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.startsWith("image/")) {
+      return {
+        ok: false,
+        dataUrl: null,
+        engine: "pollinations-free",
+        error:
+          "Máy chủ Cloud AI không trả về dữ liệu hình ảnh hợp lệ. Vui lòng thử lại.",
+      };
+    }
+
     const blob = await res.blob();
-    const pngDataUrl = await rasterizeBlobToPngDataUrl(blob, 256);
+    // Crop bottom ~9.5% to strip the pollinations.ai free-tier logo bar cleanly onto a white square
+    const pngDataUrl = await rasterizeBlobToPngDataUrl(blob, 256, 0.095);
     if (pngDataUrl) {
       clientSaveCachedAsset(visualKey, pngDataUrl);
-      return pngDataUrl;
+      return {
+        ok: true,
+        dataUrl: pngDataUrl,
+        engine: "pollinations-free",
+      };
     }
+    return {
+      ok: false,
+      dataUrl: null,
+      engine: "pollinations-free",
+      error: "Không thể xử lý ảnh AI tải về trên trình duyệt.",
+    };
   } catch {
-    return null;
+    return {
+      ok: false,
+      dataUrl: null,
+      engine: "pollinations-free",
+      error:
+        "Không thể kết nối Cloud AI (kiểm tra kết nối Internet trên thiết bị).",
+    };
   }
+}
 
-  return null;
+export async function renderIllustrationViaBrowserComfy(
+  visualKey: string,
+  rawPrompt: string
+): Promise<string | null> {
+  const result = await renderAiIllustrationDetailed(visualKey, rawPrompt);
+  return result.dataUrl;
 }
 
 function rasterizeBlobToPngDataUrl(
   blob: Blob,
-  targetSize = 256
+  targetSize = 256,
+  cropBottomRatio = 0
 ): Promise<string | null> {
   return new Promise((resolve) => {
     const objUrl = URL.createObjectURL(blob);
@@ -129,7 +314,19 @@ function rasterizeBlobToPngDataUrl(
         }
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, targetSize, targetSize);
-        ctx.drawImage(img, 0, 0, targetSize, targetSize);
+
+        const safeCrop = Math.max(0, Math.min(0.25, cropBottomRatio));
+        const srcW = img.naturalWidth || img.width;
+        const srcH = Math.max(1, Math.round((img.naturalHeight || img.height) * (1 - safeCrop)));
+
+        // Contain-fit cropped source cleanly onto a white square without distorting or cutting off edges
+        const scale = Math.min(targetSize / srcW, targetSize / srcH);
+        const drawW = srcW * scale;
+        const drawH = srcH * scale;
+        const dx = (targetSize - drawW) / 2;
+        const dy = (targetSize - drawH) / 2;
+        ctx.drawImage(img, 0, 0, srcW, srcH, dx, dy, drawW, drawH);
+
         const pngUrl = canvas.toDataURL("image/png");
         URL.revokeObjectURL(objUrl);
         resolve(pngUrl);
