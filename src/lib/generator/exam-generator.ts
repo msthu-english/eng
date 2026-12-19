@@ -8,6 +8,15 @@ import {
   getPresetExercises,
   getRecommendedTheme,
 } from "@/lib/generator/presets";
+import {
+  capitalize,
+  isSingularThing,
+  makeAlignedViEnPair,
+  makeNamingSentence,
+  makeNarrativeSentenceForVocab,
+  makeSimpleSentenceForVocab,
+  withArticle,
+} from "@/lib/generator/vocab-sentence";
 import { VISUAL_KEY_RECIPES } from "@/lib/media/illustration-bank.generated";
 import type {
   BookSeriesMeta,
@@ -474,11 +483,14 @@ function buildSingleExercise(ctx: {
         const char = chars[spokenPos % chars.length];
         const line =
           grade <= 2
-            ? `Look! It's ${withArticle(v.word)}. ${capitalize(v.word)}.`
-            : `Hi, I'm ${char.name}. Look at this! ${makeSimpleSentenceForVocab(v, grade)}.`;
+            ? `Look! ${makeNamingSentence(v, grade)} ${capitalize(v.word)}.`
+            : `Hi, I'm ${char.name}. Look at this! ${makeSimpleSentenceForVocab(v, grade)}`;
         scriptLines.push(`${spokenPos + 1}. ${line}`);
-        items[cardIdx].listeningScriptLine = line;
-        items[cardIdx].speakerVoice = char.gender === "girl" ? "girl" : "boy";
+        // Audio đọc theo thứ tự nghe, nên lời và giọng gắn theo vị trí đọc
+        items[spokenPos].listeningScriptLine = line;
+        items[spokenPos].speakerVoice = (
+          { girl: "girl", boy: "boy", adult_female: "woman", adult_male: "man" } as const
+        )[char.gender];
       });
 
       // Keep spoken sequence for audio worker cleanly via listeningFullScript and ordered lines
@@ -492,10 +504,7 @@ function buildSingleExercise(ctx: {
         instruction: `(Listen and write numbers 1–${chosen.length} in the boxes.)`,
         pointsPerItem: 0.5,
         listeningFullScript: scriptLines.join("\n"),
-        items: items.map((it, idx) => ({
-          ...it,
-          listeningScriptLine: scriptLines[idx]?.replace(/^\d+\.\s*/, ""),
-        })),
+        items,
       };
     }
 
@@ -523,7 +532,7 @@ function buildSingleExercise(ctx: {
           spokenVocab.word.toLowerCase().replace(/s$/, "") === vRoot;
         const line =
           grade <= 2
-            ? `It is ${withArticle(spokenVocab.word)}.`
+            ? makeNamingSentence(spokenVocab, grade)
             : makeSimpleSentenceForVocab(spokenVocab, grade);
         scriptLines.push(`${idx + 1}. ${line}`);
         return {
@@ -1146,9 +1155,9 @@ function buildSingleExercise(ctx: {
         return replaceWordIgnoreCase(full, v.word, `(${idx + 1}) __________`);
       });
 
-      const passage = `Hello! My name is ${mainChar}. I am ${age} years old and I am in Grade ${grade}. ${sentences.join(
+      const passage = `${mainChar} is ${age} years old and is in Grade ${grade}. ${sentences.join(
         " "
-      )} I love learning English with my friends!`;
+      )} ${mainChar} loves learning English with friends!`;
 
       const items: QuestionItem[] = chosen.map((v, idx) => ({
         id: uid(),
@@ -1181,12 +1190,15 @@ function buildSingleExercise(ctx: {
       const friendChar = chars[1]?.name || "Ben";
       const age = grade + 5;
       const chosen = pickCycle(poolVocab, pickCount(4, 7, 9));
+      const notInPassage = poolVocab.filter(
+        (o) => !chosen.some((c) => c.word.toLowerCase() === o.word.toLowerCase())
+      );
       const factSentences = chosen.map((v) =>
         makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
       );
-      const passage = `Hi! I'm ${mainChar}. I'm ${age} years old. ${factSentences.join(
+      const passage = `${mainChar} is ${age} years old. ${factSentences.join(
         " "
-      )} At school, ${friendChar} and I always study and play together.`;
+      )} At school, ${mainChar} and ${friendChar} always study and play together.`;
 
       const items: QuestionItem[] = [
         {
@@ -1198,8 +1210,8 @@ function buildSingleExercise(ctx: {
         },
         ...chosen.map((v, idx) => {
           const isTrue = idx % 2 === 0;
-          const wrongVocab =
-            poolVocab.find((o) => o.word !== v.word) || v;
+          // Câu sai phải lấy từ không xuất hiện trong bài đọc
+          const wrongVocab = notInPassage[idx % Math.max(1, notInPassage.length)] || v;
           const usedVocab = isTrue ? v : wrongVocab;
           const actualTrue = usedVocab.word === v.word;
           return {
@@ -1240,16 +1252,21 @@ function buildSingleExercise(ctx: {
       const sents = chosen.map((v) =>
         makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
       );
-      const passage = `My name is ${mainChar}. I am ${age} years old. ${sents.join(
+      const passage = `${mainChar} is ${age} years old. ${sents.join(
         " "
-      )} On Sundays, I have a great time with my friend ${friendChar}.`;
+      )} On Sundays, ${mainChar} has a great time with a friend, ${friendChar}.`;
 
       const middleItems = chosen.slice(0, chosenCount - 1).map((v, idx) => {
-        const distractors = poolVocab
-          .filter((o) => o.word !== v.word)
-          .slice(idx, idx + 3)
-          .map((o) => o.word);
-        while (distractors.length < 3) distractors.push("notebook");
+        // Lựa chọn sai không được có mặt trong bài đọc
+        const others = [
+          ...new Set([
+            ...poolVocab.map((o) => o.word),
+            "notebook",
+            "umbrella",
+            "bicycle",
+          ]),
+        ].filter((word) => !passage.toLowerCase().includes(word.toLowerCase()));
+        const distractors = [0, 1, 2].map((k) => others[(idx + k) % others.length]);
         const opts = shuffleWithRng([v.word, ...distractors.slice(0, 3)], rng);
         const letter = ["A", "B", "C", "D"][opts.indexOf(v.word)];
         return {
@@ -1337,7 +1354,13 @@ function buildSingleExercise(ctx: {
     }
 
     case "error-correction": {
-      const chosen = pickCycle(poolVocab, pickCount(5, 8, 12));
+      const things = poolVocab.filter(isSingularThing);
+      const chosen = pickCycle(
+        things.length >= 3
+          ? things
+          : [...things, ...["book", "ball", "bag", "pencil", "cat"].map((word) => ({ ...poolVocab[0], word }))],
+        pickCount(5, 8, 12)
+      );
       const templates: ((v: VocabItem, charName: string) => {
         buggy: string;
         fixed: string;
@@ -1349,8 +1372,8 @@ function buildSingleExercise(ctx: {
           rule: "Đổi 'are' → 'is' cho danh từ số ít 'this'.",
         }),
         (v) => ({
-          buggy: `I [likes] ${v.word} very much.`,
-          fixed: `I like ${v.word} very much.`,
+          buggy: `I [likes] my ${v.word} very much.`,
+          fixed: `I like my ${v.word} very much.`,
           rule: "Chủ ngữ 'I' đi với động từ nguyên mẫu 'like'.",
         }),
         (v, c) => ({
@@ -1359,13 +1382,13 @@ function buildSingleExercise(ctx: {
           rule: "Chủ ngữ ngôi thứ 3 số ít đi với 'has'.",
         }),
         (v) => ({
-          buggy: `Do you [likes] ${v.word}?`,
-          fixed: `Do you like ${v.word}?`,
+          buggy: `Do you [likes] this ${v.word}?`,
+          fixed: `Do you like this ${v.word}?`,
           rule: "Sau trợ động từ 'Do' dùng động từ nguyên thể 'like'.",
         }),
         (v, c) => ({
-          buggy: `She [am] talking with ${c} about ${v.word}.`,
-          fixed: `She is talking with ${c} about ${v.word}.`,
+          buggy: `She [am] talking with ${c} about my ${v.word}.`,
+          fixed: `She is talking with ${c} about my ${v.word}.`,
           rule: "Chủ ngữ 'She' đi với 'is'.",
         }),
       ];
@@ -1435,7 +1458,7 @@ function buildSingleExercise(ctx: {
       while (items.length < targetTransCount && vCursor < poolVocab.length) {
         const v = poolVocab[vCursor++];
         const pair = makeAlignedViEnPair(v, grade);
-        if (!items.some((existing) => existing.prompt === pair.vi)) {
+        if (pair && !items.some((existing) => existing.prompt === pair.vi)) {
           items.push({
             id: uid(),
             number: items.length + 1,
@@ -1446,6 +1469,21 @@ function buildSingleExercise(ctx: {
             level: "van-dung",
           });
         }
+      }
+
+      // Unit toàn từ trừu tượng (lời chào, trạng từ...): bù bằng mẫu câu trong bài
+      for (const p of poolPatterns) {
+        if (items.length >= targetTransCount) break;
+        const vi = p.exampleVi.split(/\s+[-–]\s+/);
+        const prompt = vi.length > 1 ? vi[1] : p.exampleVi;
+        if (items.some((e) => e.prompt.includes(prompt) || prompt.includes(e.prompt))) continue;
+        items.push({
+          id: uid(),
+          number: items.length + 1,
+          prompt,
+          answer: vi.length > 1 ? p.answer : `${p.question} ${p.answer}`,
+          level: "van-dung",
+        });
       }
 
       return {
@@ -1511,53 +1549,6 @@ function inferDialogueVisualKey(sentence: string): string | null {
   return null;
 }
 
-function makeAlignedViEnPair(
-  v: VocabItem,
-  grade: GradeLevel
-): { vi: string; en: string } {
-  const w = v.word;
-  switch (v.category) {
-    case "hobbies_sports":
-      return /^(play|go|do|read|ride|fly|watch|listen|collect|make)\b/i.test(w)
-        ? { vi: `Mình thích ${v.meaningVi}.`, en: `I like to ${w}.` }
-        : { vi: `Mình thích ${v.meaningVi}.`, en: `I like ${w}.` };
-    case "food_drink":
-      return {
-        vi: `Mình muốn một ít ${v.meaningVi}.`,
-        en: `I would like some ${w}.`,
-      };
-    case "jobs":
-      return {
-        vi: `Cô ấy là ${v.meaningVi}.`,
-        en: `She is ${withArticle(w)}.`,
-      };
-    case "weather":
-      return {
-        vi: `Hôm nay trời ${v.meaningVi}.`,
-        en: `It is ${w} today.`,
-      };
-    case "animals":
-      return {
-        vi: `Mình nhìn thấy ${v.meaningVi}.`,
-        en: `I can see ${withArticle(w)}.`,
-      };
-    case "colours":
-      return {
-        vi: `Mình thích ${v.meaningVi}.`,
-        en: `I like ${w}.`,
-      };
-    case "family":
-      return {
-        vi: `Đây là ${v.meaningVi} của mình.`,
-        en: `This is my ${w}.`,
-      };
-    default:
-      return grade <= 2
-        ? { vi: `Đây là ${v.meaningVi}.`, en: `This is ${withArticle(w)}.` }
-        : { vi: `Mình có ${v.meaningVi}.`, en: `I have ${withArticle(w)}.` };
-  }
-}
-
 function makeAlignedSpeakingPromptForVocab(
   v: VocabItem,
   grade: GradeLevel
@@ -1582,9 +1573,7 @@ function makeAlignedSpeakingPromptForVocab(
     case "daily_routines":
       return {
         question: "What activity is this? / Do you do this every week?",
-        answer: /^(play|go|do|read|ride|fly|watch|listen|clean|wash|brush|get)\b/i.test(w)
-          ? `It's "${w}". Yes, I do.`
-          : `It's ${w}. Yes, I like it.`,
+        answer: makeSimpleSentenceForVocab(v, grade),
       };
     case "jobs":
       return {
@@ -1600,7 +1589,7 @@ function makeAlignedSpeakingPromptForVocab(
     case "rooms_house":
       return {
         question: "What place / room / thing is this?",
-        answer: `It's ${withArticle(w)}.`,
+        answer: /^[A-Z]/.test(w) ? `It's ${w}.` : `It's ${withArticle(w)}.`,
       };
     case "colours":
       return {
@@ -1620,128 +1609,15 @@ function makeAlignedSpeakingPromptForVocab(
     case "health":
       return {
         question: "What's the matter with him/her?",
-        answer: `He/She has ${w}.`,
+        answer: makeSimpleSentenceForVocab(v, grade),
       };
     default:
       return {
         question: grade <= 2 ? "What's this?" : "What is this in the picture?",
-        answer: `It's ${withArticle(w)}.`,
+        answer: isSingularThing(v)
+          ? `It's ${withArticle(w)}.`
+          : makeSimpleSentenceForVocab(v, grade),
       };
-  }
-}
-
-function capitalize(s: string): string {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-}
-
-function withArticle(word: string): string {
-  const clean = word.trim();
-  if (
-    /s$/i.test(clean) ||
-    /^(water|milk|rice|bread|juice|tea|swimming|football|badminton|music|english|red|blue|green|yellow|pink|orange|purple|black|white|hello|hi|goodbye|fine)$/i.test(
-      clean
-    ) ||
-    /^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly)\b/i.test(clean)
-  ) {
-    return clean;
-  }
-  return /^[aeiou]/i.test(clean) ? `an ${clean}` : `a ${clean}`;
-}
-
-function makeSimpleSentenceForVocab(v: VocabItem, grade: GradeLevel): string {
-  const w = v.word;
-  if (/^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly|draw|cook|skip|clean|wash|water|brush|get|take|make|visit|collect|walk|plant)\b/i.test(w)) {
-    return grade <= 2 ? `I can ${w}.` : `I often ${w} at the weekend.`;
-  }
-  switch (v.category) {
-    case "greetings":
-      return `${capitalize(w)}, nice to meet you!`;
-    case "colours":
-      return `My favourite colour is ${w}.`;
-    case "numbers":
-      return `I can see ${w} stars.`;
-    case "hobbies_sports":
-      return /^(swimming|singing|dancing|drawing|reading|cooking|cycling|skipping|painting|skating|running)$/i.test(w)
-        ? `I really like ${w}.`
-        : `Let's play ${w} together.`;
-    case "jobs":
-      return `She wants to be ${withArticle(w)}.`;
-    case "weather":
-      return `It is ${w} today.`;
-    case "food_drink":
-      return `I would like some ${w}, please.`;
-    case "family":
-      return `This is my ${w}.`;
-    case "animals":
-      return `Look at ${withArticle(w)} at the zoo.`;
-    case "clothes":
-      return `She is wearing ${withArticle(w)}.`;
-    case "countries":
-      return /^(American|Australian|Japanese|Malaysian|Vietnamese|British)$/i.test(w)
-        ? `My new friend is ${w}.`
-        : `My friend is from ${w}.`;
-    case "places":
-      return `Let's go to the ${w}.`;
-    case "nature":
-      return `We can see ${withArticle(w)}.`;
-    case "transport":
-      return /^by\s+/i.test(w) || /^on foot$/i.test(w)
-        ? `I go to school ${w}.`
-        : `I go there by ${w}.`;
-    case "time_days":
-      return /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/i.test(w)
-        ? `We have English on ${w}.`
-        : /^(January|February|March|April|May|June|July|August|September|October|November|December)$/i.test(w)
-        ? `My birthday is in ${w}.`
-        : `I get up early ${w}.`;
-    case "health":
-      return `He has ${withArticle(w)}.`;
-    case "festivals":
-      return `We love ${w}.`;
-    case "adjectives":
-      return `It is very ${w}.`;
-    case "rooms_house":
-      return /^(living room|bedroom|kitchen|bathroom|dining room|garden|yard)$/i.test(w)
-        ? `She is in the ${w}.`
-        : `There is ${withArticle(w)} in the room.`;
-    case "body_parts":
-      return `Touch your ${w}!`;
-    default:
-      return grade <= 2 ? `This is ${withArticle(w)}.` : `I have ${withArticle(w)}.`;
-  }
-}
-
-function makeNarrativeSentenceForVocab(
-  v: VocabItem,
-  mainChar: string,
-  friendChar: string,
-  grade: GradeLevel
-): string {
-  const w = v.word;
-  if (/^(play|go|do|read|sing|dance|swim|watch|listen|ride|fly|draw)\b/i.test(w)) {
-    return `After school, ${mainChar} and ${friendChar} often ${w}.`;
-  }
-  switch (v.category) {
-    case "school_things":
-      return `In my school bag, I have ${withArticle(w)}.`;
-    case "hobbies_sports":
-      return /^(swimming|singing|dancing|drawing|reading|cooking|skipping)$/i.test(w)
-        ? `${mainChar} really likes ${w}.`
-        : `${mainChar} likes playing ${w} with ${friendChar}.`;
-    case "colours":
-      return `My new pencil case is ${w}.`;
-    case "food_drink":
-      return `For lunch, ${mainChar} likes ${w}.`;
-    case "jobs":
-      return `In the future, ${mainChar} would like to be ${withArticle(w)}.`;
-    case "animals":
-      return `${mainChar} can see ${withArticle(w)}.`;
-    case "weather":
-      return `Today the weather is ${w}.`;
-    default:
-      return grade <= 2
-        ? `${mainChar} has ${withArticle(w)}.`
-        : `Every day, ${mainChar} sees ${withArticle(w)}.`;
   }
 }
 
@@ -1770,7 +1646,7 @@ function maskOneLetter(word: string, forcedIdx?: number): { masked: string; miss
 
 function replaceWordIgnoreCase(sentence: string, target: string, replacement: string): string {
   const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`\\b${escaped}\\b`, "i");
+  const regex = new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i");
   if (regex.test(sentence)) {
     return sentence.replace(regex, replacement);
   }

@@ -9,6 +9,8 @@ import {
   buildStudentExamDocx,
   buildTeacherKeyDocx,
 } from "@/lib/export/docx-exporter";
+import { speakAsRole } from "@/lib/client/kokoro-voice";
+import { splitSentences, type VoiceRole } from "@/lib/media/voice-lines";
 import type { ExamExercise, GeneratedExam } from "@/types/exam";
 
 export async function probeLocalService(url: string): Promise<boolean> {
@@ -391,12 +393,13 @@ async function getOrInitPiperSession(
  * Generates a REAL playable & downloadable 24kHz WAV Blob URL for an exercise
  * (Chime Bell -> Instruction -> Pass 1 -> Thinking Pauses -> Chime -> "Now listen again" -> Pass 2 -> Chime).
  * Tier 1: Local VoiceStudio (if running on localhost & reachable).
- * Tier 2: Built-in In-Browser Neural Piper VITS WASM TTS (100% Free, works on GitHub Pages & all Webviews!).
+ * Tier 2: In-browser Kokoro-82M, one natural voice per role (free, works on GitHub Pages).
+ * Tier 3: In-browser Piper VITS, only when Kokoro cannot load.
  */
 export async function synthesizeDoubleReadExerciseWav(
   exercise: ExamExercise,
   onProgress?: (statusText: string) => void
-): Promise<{ wavUrl: string; engine: "voicestudio" | "piper-neural" }> {
+): Promise<{ wavUrl: string; engine: "voicestudio" | "kokoro" | "piper-neural" }> {
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext })
@@ -446,7 +449,17 @@ export async function synthesizeDoubleReadExerciseWav(
       }
     }
 
-    // Tier 2: 100% In-Browser Neural Piper TTS (WASM ONNX) -> Real WAV Audio!
+    // Tier 2: Kokoro, mỗi nhân vật một giọng
+    try {
+      return {
+        wavUrl: await synthesizeWithKokoro(exercise, linesToSpeak, onProgress),
+        engine: "kokoro",
+      };
+    } catch (err) {
+      console.warn("Kokoro không chạy được, chuyển sang Piper:", err);
+    }
+
+    // Tier 3: Piper (WASM ONNX), giọng dự phòng
     const session = await getOrInitPiperSession(onProgress);
 
     const decodeBlobTo24k = async (b: Blob): Promise<Float32Array> => {
@@ -493,6 +506,62 @@ export async function synthesizeDoubleReadExerciseWav(
   } finally {
     void ctx.close();
   }
+}
+
+async function synthesizeWithKokoro(
+  exercise: ExamExercise,
+  linesToSpeak: string[],
+  onProgress?: (statusText: string) => void
+): Promise<string> {
+  const label = `Đang thu giọng đọc Bài ${exercise.exerciseNumber}`;
+  const say = (text: string, role: VoiceRole) =>
+    speakAsRole(text, role, (pct) =>
+      onProgress?.(
+        `Đang tải gói giọng đọc tự nhiên (${pct}%, khoảng 330MB, chỉ tải lần đầu)...`
+      )
+    );
+
+  // Bỏ ký hiệu (✓) (✗) và phần trong ngoặc, máy đọc thành tiếng lạ
+  const title = exercise.title
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s+([.,!?])/g, "$1")
+    .trim();
+  onProgress?.(`${label}: Lời dẫn...`);
+  const intro = [
+    await say(`Exercise ${exercise.exerciseNumber}.`, "narrator"),
+    makeSilence24k(0.5),
+    await say(title, "narrator"),
+    makeSilence24k(0.5),
+    await say("Listen carefully.", "narrator"),
+    makeSilence24k(0.35),
+    await say("You will listen twice.", "narrator"),
+  ];
+
+  const body: Float32Array[] = [];
+  for (let i = 0; i < linesToSpeak.length; i++) {
+    onProgress?.(`${label} (Câu ${i + 1}/${linesToSpeak.length})...`);
+    // Người dẫn đọc số câu, nhân vật đọc nội dung
+    const [, num, text] = linesToSpeak[i].match(/^(Number \d+\.)?\s*([\s\S]*)$/)!;
+    if (num) body.push(await say(num, "narrator"), makeSilence24k(0.55));
+    const role =
+      (exercise.part === "LISTENING" && exercise.items[i]?.speakerVoice) || "girl";
+    // Đọc từng câu để có nhịp nghỉ tự nhiên và không vượt giới hạn độ dài của model
+    for (const sentence of splitSentences(text)) {
+      body.push(await say(sentence, role), makeSilence24k(0.35));
+    }
+    body.push(makeSilence24k(2));
+  }
+
+  const again = await say("Now, listen again.", "narrator");
+  const chime = makeChime24k();
+  const pause = makeSilence24k(1);
+  return URL.createObjectURL(
+    encodeWav24kMono([
+      chime, pause, ...intro, pause, ...body,
+      chime, again, pause, ...body,
+      chime,
+    ])
+  );
 }
 
 async function trySynthesizeWithVoiceStudio(
