@@ -21,6 +21,7 @@ import type {
   GeneratedExam,
   GradeLevel,
   QuestionItem,
+  ReviewDensity,
   Semester,
   SentencePattern,
   VocabCategory,
@@ -188,6 +189,7 @@ export interface GenerateExamOptions {
   semester: Semester;
   units: CurriculumUnit[];
   examType: ExamType;
+  reviewDensity?: ReviewDensity;
   theme?: ExamThemeId;
   exerciseTypes?: ExerciseType[];
   variantIndex?: number; // 1, 2, 3...
@@ -248,7 +250,15 @@ export async function generateExamVariant(
       : `SEMESTER ${opts.semester} REVIEW WORKSHEET`;
 
   const defaultDuration =
-    opts.examType === "unit-15m" ? 15 : opts.examType === "review-outline" ? 45 : 35;
+    opts.examType === "unit-15m"
+      ? 15
+      : opts.examType === "review-outline"
+      ? 60
+      : 35;
+
+  const activeDensity: ReviewDensity =
+    opts.reviewDensity ||
+    (opts.examType === "review-outline" ? "extended" : "standard");
 
   const defaultTotalScore = opts.examType === "unit-15m" ? 20 : 10;
 
@@ -284,6 +294,7 @@ export async function generateExamVariant(
       exType,
       color,
       grade: opts.grade,
+      density: activeDensity,
       bookId: opts.bookMeta.id,
       units: opts.units,
       poolVocab: shuffleWithRng(poolVocab, rng),
@@ -386,6 +397,7 @@ function buildSingleExercise(ctx: {
   exType: ExerciseType;
   color: string;
   grade: GradeLevel;
+  density: ReviewDensity;
   bookId: BookSeriesMeta["id"];
   units: CurriculumUnit[];
   poolVocab: VocabItem[];
@@ -393,19 +405,23 @@ function buildSingleExercise(ctx: {
   chars: BookSeriesMeta["characters"];
   rng: () => number;
 }): ExamExercise | null {
-  const { exNum, exType, color, grade, bookId, units, poolVocab, poolPatterns, chars, rng } = ctx;
+  const { exNum, exType, color, grade, density, bookId, units, poolVocab, poolPatterns, chars, rng } = ctx;
   const uid = () => `q-${exNum}-${Math.random().toString(36).slice(2, 7)}`;
+  const pickCount = (std: number, ext: number, inten: number) =>
+    density === "intensive" ? inten : density === "extended" ? ext : std;
 
   switch (exType) {
     case "unit-theory": {
-      const theoryVocab = poolVocab.slice(0, Math.min(16, poolVocab.length)).map((v, idx) => ({
+      const maxVocab = pickCount(16, 40, 60);
+      const maxPats = pickCount(8, 16, 24);
+      const theoryVocab = poolVocab.slice(0, Math.min(maxVocab, poolVocab.length)).map((v, idx) => ({
         stt: idx + 1,
         word: v.word,
         phonics: v.phonics,
         meaningVi: v.meaningVi,
         visualKey: v.visualKey,
       }));
-      const theoryPatterns = poolPatterns.slice(0, Math.min(8, poolPatterns.length)).map((p) => ({
+      const theoryPatterns = poolPatterns.slice(0, Math.min(maxPats, poolPatterns.length)).map((p) => ({
         pattern: p.pattern,
         usageVi: p.usageVi,
         exampleEn: `${p.question} — ${p.answer}`,
@@ -418,7 +434,7 @@ function buildSingleExercise(ctx: {
         type: "unit-theory",
         badgeColor: color,
         title: "Vocabulary & Sentence Patterns Summary",
-        instruction: "(Bảng tổng hợp Từ vựng & Mẫu câu trọng tâm)",
+        instruction: `(Bảng tổng hợp Từ vựng & Mẫu câu trọng tâm — ${theoryVocab.length} từ, ${theoryPatterns.length} mẫu câu)`,
         pointsPerItem: 0,
         theoryUnitTitle: units.map((u) => u.title).join(" • "),
         theoryVocab,
@@ -428,10 +444,14 @@ function buildSingleExercise(ctx: {
     }
 
     case "listen-number": {
-      const chosen = pickDistinctVisualVocab(poolVocab, 5);
-      const letters = ["a", "b", "c", "d", "e"];
-      const spokenOrder = shuffleWithRng([0, 1, 2, 3, 4], rng);
-      const orderForCard = new Array<number>(5);
+      const count = pickCount(5, 6, 8);
+      const chosen = pickDistinctVisualVocab(poolVocab, count);
+      const letters = "abcdefghijkl".split("");
+      const spokenOrder = shuffleWithRng(
+        Array.from({ length: count }, (_, idx) => idx),
+        rng
+      );
+      const orderForCard = new Array<number>(count);
       spokenOrder.forEach((cardIdx, pos) => {
         orderForCard[cardIdx] = pos + 1;
       });
@@ -470,7 +490,7 @@ function buildSingleExercise(ctx: {
         type: "listen-number",
         badgeColor: color,
         title: "Listen and number.",
-        instruction: "(Listen and write numbers 1–5 in the boxes.)",
+        instruction: `(Listen and write numbers 1–${chosen.length} in the boxes.)`,
         pointsPerItem: 0.5,
         listeningFullScript: scriptLines.join("\n"),
         items: items.map((it, idx) => ({
@@ -481,7 +501,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "listen-tick-cross": {
-      const chosen = pickDistinctVisualVocab(poolVocab, 5);
+      const chosen = pickDistinctVisualVocab(poolVocab, pickCount(5, 6, 8));
       const scriptLines: string[] = [];
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const isMatch = idx % 2 === 0 || rng() > 0.45;
@@ -538,7 +558,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "listen-write": {
-      const chosen = pickCycle(poolVocab, 5);
+      const chosen = pickCycle(poolVocab, pickCount(5, 6, 8));
       const scriptLines: string[] = [];
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const fullSentence = makeSimpleSentenceForVocab(v, grade);
@@ -575,7 +595,7 @@ function buildSingleExercise(ctx: {
       const singleWords = poolVocab.filter((v) => v.word.length >= 3);
       const chosen = pickDistinctVisualVocab(
         singleWords.length ? singleWords : poolVocab,
-        5
+        pickCount(5, 8, 10)
       );
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const { masked, missing } = maskOneLetter(v.word, grade <= 2 ? 0 : undefined);
@@ -606,7 +626,7 @@ function buildSingleExercise(ctx: {
       const compactWords = poolVocab.filter((v) => !v.word.includes(" ") && v.word.length >= 3);
       const chosen = pickDistinctVisualVocab(
         compactWords.length >= 4 ? compactWords : poolVocab,
-        5
+        pickCount(5, 8, 10)
       );
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const clean = v.word.replace(/\s+/g, "");
@@ -638,7 +658,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "look-write-word": {
-      const chosen = pickDistinctVisualVocab(poolVocab, 6);
+      const chosen = pickDistinctVisualVocab(poolVocab, pickCount(6, 10, 12));
       const items: QuestionItem[] = chosen.map((v, idx) => ({
         id: uid(),
         number: idx + 1,
@@ -672,9 +692,25 @@ function buildSingleExercise(ctx: {
       const allCats = Array.from(byCat.entries());
 
       const items: QuestionItem[] = [];
-      for (let i = 0; i < 5; i++) {
-        if (richCats.length >= 1 && allCats.length >= 2) {
-          const [mainCat, mainList] = richCats[i % richCats.length];
+      const oddCount = pickCount(5, 8, 12);
+      const shuffledRichCats = shuffleWithRng(richCats, rng);
+      const fallbackRows: [string[], string][] = [
+        [["red", "blue", "pen", "yellow"], "pen"],
+        [["book", "ruler", "eraser", "cat"], "cat"],
+        [["one", "three", "hello", "five"], "hello"],
+        [["mother", "father", "sister", "apple"], "apple"],
+        [["football", "badminton", "swimming", "desk"], "desk"],
+        [["Monday", "Sunday", "Friday", "green"], "green"],
+        [["sunny", "rainy", "windy", "teacher"], "teacher"],
+        [["banana", "orange", "milk", "pencil"], "pencil"],
+        [["dog", "tiger", "elephant", "chair"], "chair"],
+        [["doctor", "nurse", "pilot", "school"], "school"],
+        [["bus", "train", "bike", "kitchen"], "kitchen"],
+        [["shirt", "dress", "hat", "happy"], "happy"],
+      ];
+      for (let i = 0; i < oddCount; i++) {
+        if (shuffledRichCats.length >= 1 && allCats.length >= 2) {
+          const [mainCat, mainList] = shuffledRichCats[i % shuffledRichCats.length];
           const threeSame = pickCycle(shuffleWithRng(mainList, rng), 3);
           const otherPool = poolVocab.filter((v) => v.category !== mainCat);
           const oddItem = otherPool[i % Math.max(1, otherPool.length)] || poolVocab[0];
@@ -694,14 +730,6 @@ function buildSingleExercise(ctx: {
             level: "thong-hieu",
           });
         } else {
-          // Safe fallback groups
-          const fallbackRows: [string[], string][] = [
-            [["red", "blue", "pen", "yellow"], "pen"],
-            [["book", "ruler", "eraser", "cat"], "cat"],
-            [["one", "three", "hello", "five"], "hello"],
-            [["mother", "father", "sister", "apple"], "apple"],
-            [["football", "badminton", "swimming", "desk"], "desk"],
-          ];
           const [opts, ans] = fallbackRows[i % fallbackRows.length];
           const letter = ["A", "B", "C", "D"][opts.indexOf(ans)];
           items.push({
@@ -735,27 +763,29 @@ function buildSingleExercise(ctx: {
         list.push(v);
         byCat.set(v.category, list);
       }
+      const maxCols = pickCount(3, 4, 4);
+      const maxPerCol = pickCount(3, 4, 5);
       const sortedCats = Array.from(byCat.entries())
         .filter(([, arr]) => arr.length >= 2)
-        .slice(0, 3);
+        .slice(0, maxCols);
 
       const columns: CategorizeColumn[] =
         sortedCats.length >= 2
           ? sortedCats.map(([cat, list]) => ({
               title: CATEGORY_LABELS[cat],
               category: cat,
-              expectedWords: list.slice(0, 3).map((x) => x.word),
+              expectedWords: list.slice(0, maxPerCol).map((x) => x.word),
             }))
           : [
               {
                 title: "Group A",
                 category: "school_things",
-                expectedWords: poolVocab.slice(0, 3).map((v) => v.word),
+                expectedWords: poolVocab.slice(0, maxPerCol).map((v) => v.word),
               },
               {
                 title: "Group B",
                 category: "hobbies_sports",
-                expectedWords: poolVocab.slice(3, 6).map((v) => v.word),
+                expectedWords: poolVocab.slice(maxPerCol, maxPerCol * 2).map((v) => v.word),
               },
             ];
 
@@ -788,14 +818,14 @@ function buildSingleExercise(ctx: {
     }
 
     case "picture-word-match": {
-      const count = 5;
+      const count = pickCount(5, 8, 10);
+      const letters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
       if (grade <= 2 || poolPatterns.length < 3) {
         const chosen = pickCycle(poolVocab, count);
         const shuffledMeanings = shuffleWithRng(
           chosen.map((v, idx) => ({ word: v.word, meaning: v.meaningVi, origIdx: idx })),
           rng
         );
-        const letters = ["A", "B", "C", "D", "E", "F"];
         const items: QuestionItem[] = chosen.map((v, idx) => {
           const rightPos = shuffledMeanings.findIndex((m) => m.origIdx === idx);
           return {
@@ -826,7 +856,6 @@ function buildSingleExercise(ctx: {
         pats.map((p, idx) => ({ answerText: p.answer, origIdx: idx })),
         rng
       );
-      const letters = ["A", "B", "C", "D", "E"];
       const items: QuestionItem[] = pats.map((p, idx) => {
         const rightPos = shuffledAnswers.findIndex((a) => a.origIdx === idx);
         return {
@@ -858,11 +887,12 @@ function buildSingleExercise(ctx: {
         exerciseType: "mcq",
         limit: 3,
       });
-      const total = grade <= 3 ? 6 : 5;
+      const baseTotal = grade <= 3 ? 6 : 5;
+      const total = pickCount(baseTotal, 10, 15);
       const optionCount = grade <= 3 ? 3 : 4;
       const items: QuestionItem[] = [];
 
-      for (const b of bankItems.slice(0, 2)) {
+      for (const b of bankItems.slice(0, pickCount(2, 3, 4))) {
         items.push({
           ...b.item,
           id: uid(),
@@ -870,11 +900,12 @@ function buildSingleExercise(ctx: {
         });
       }
 
+      const usedStems = new Set<string>(items.map((x) => x.prompt));
       let cursor = 0;
-      while (items.length < total && cursor < 24) {
+      while (items.length < total && cursor < total * 5) {
         const num = items.length + 1;
         const halfIdx = Math.floor(cursor / 2);
-        if (cursor % 2 === 0 && halfIdx < poolPatterns.length) {
+        if (cursor % 2 === 0 && poolPatterns.length > 0 && halfIdx < poolPatterns.length * 2) {
           const pat = poolPatterns[halfIdx % poolPatterns.length];
           const words = pat.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
           const targetWord =
@@ -886,8 +917,15 @@ function buildSingleExercise(ctx: {
             targetWord,
             "________"
           )}`;
-          const distractors = poolVocab
-            .filter((v) => v.word.toLowerCase() !== targetWord.toLowerCase())
+          if (usedStems.has(stem) && cursor < total * 2) {
+            cursor++;
+            continue;
+          }
+          usedStems.add(stem);
+          const distractors = shuffleWithRng(
+            poolVocab.filter((v) => v.word.toLowerCase() !== targetWord.toLowerCase()),
+            rng
+          )
             .slice(0, optionCount - 1)
             .map((v) => v.word);
           while (distractors.length < optionCount - 1) {
@@ -907,8 +945,16 @@ function buildSingleExercise(ctx: {
           const v = poolVocab[(halfIdx + cursor) % poolVocab.length];
           const sentence = makeSimpleSentenceForVocab(v, grade);
           const stem = replaceWordIgnoreCase(sentence, v.word, "________");
-          const distractors = poolVocab
-            .filter((other) => other.word.toLowerCase() !== v.word.toLowerCase())
+          const finalStem = stem.includes("____") ? stem : `Look! It is ${withArticle("________")}.`;
+          if (usedStems.has(finalStem) && cursor < total * 2) {
+            cursor++;
+            continue;
+          }
+          usedStems.add(finalStem);
+          const distractors = shuffleWithRng(
+            poolVocab.filter((other) => other.word.toLowerCase() !== v.word.toLowerCase()),
+            rng
+          )
             .slice(0, optionCount - 1)
             .map((other) => other.word);
           const options = shuffleWithRng([v.word, ...distractors], rng);
@@ -916,7 +962,7 @@ function buildSingleExercise(ctx: {
           items.push({
             id: uid(),
             number: num,
-            prompt: stem.includes("____") ? stem : `Look! It is ${withArticle("________")}.`,
+            prompt: finalStem,
             options,
             answer: `${letter}. ${v.word}`,
             level: "nhan-biet",
@@ -944,7 +990,7 @@ function buildSingleExercise(ctx: {
         (c) => c.gender === "boy" || c.gender === "girl"
       );
       const activeChars = studentChars.length >= 2 ? studentChars : chars;
-      const pats = pickCycle(poolPatterns, 5);
+      const pats = pickCycle(poolPatterns, pickCount(5, 8, 10));
 
       const findSelfSpeaker = (line: string) => {
         const m = line.match(/\b(?:I'm|I am|My name is|My name's)\s+([A-Z][a-z]+)/);
@@ -1014,7 +1060,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "look-tick-cross": {
-      const chosen = pickDistinctVisualVocab(poolVocab, 5);
+      const chosen = pickDistinctVisualVocab(poolVocab, pickCount(5, 8, 10));
       const items: QuestionItem[] = chosen.map((v, idx) => {
         const isCorrect = idx % 2 === 0;
         const vRoot = v.word.toLowerCase().replace(/s$/, "");
@@ -1054,7 +1100,7 @@ function buildSingleExercise(ctx: {
     case "dialogue-complete": {
       const cA = chars[0]?.name || "Nam";
       const cB = chars[1]?.name || "Mai";
-      const pats = pickCycle(poolPatterns, 5);
+      const pats = pickCycle(poolPatterns, pickCount(5, 8, 10));
       const missingWords: string[] = [];
       const items: QuestionItem[] = pats.map((p, idx) => {
         const tokens = p.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
@@ -1093,7 +1139,7 @@ function buildSingleExercise(ctx: {
     case "reading-cloze": {
       const mainChar = chars[0]?.name || "Mai";
       const friendChar = chars[1]?.name || "Nam";
-      const chosen = pickCycle(poolVocab, 5);
+      const chosen = pickCycle(poolVocab, pickCount(5, 7, 9));
       const age = grade + 5;
 
       const sentences = chosen.map((v, idx) => {
@@ -1120,7 +1166,7 @@ function buildSingleExercise(ctx: {
         type: "reading-cloze",
         badgeColor: color,
         title: "Read and complete the passage.",
-        instruction: "(Use the words in the box to fill in blanks 1–5.)",
+        instruction: `(Use the words in the box to fill in blanks 1–${chosen.length}.)`,
         pointsPerItem: 0.5,
         wordBank: shuffleWithRng(
           chosen.map((v) => v.word),
@@ -1135,7 +1181,7 @@ function buildSingleExercise(ctx: {
       const mainChar = chars[0]?.name || "Mai";
       const friendChar = chars[1]?.name || "Ben";
       const age = grade + 5;
-      const chosen = pickCycle(poolVocab, 4);
+      const chosen = pickCycle(poolVocab, pickCount(4, 7, 9));
       const factSentences = chosen.map((v) =>
         makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
       );
@@ -1190,13 +1236,32 @@ function buildSingleExercise(ctx: {
       const mainChar = chars[1]?.name || "Nam";
       const friendChar = chars[0]?.name || "Lucy";
       const age = grade + 5;
-      const chosen = pickCycle(poolVocab, 4);
+      const chosenCount = pickCount(4, 6, 8);
+      const chosen = pickCycle(poolVocab, chosenCount);
       const sents = chosen.map((v) =>
         makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade)
       );
       const passage = `My name is ${mainChar}. I am ${age} years old. ${sents.join(
         " "
       )} On Sundays, I have a great time with my friend ${friendChar}.`;
+
+      const middleItems = chosen.slice(0, chosenCount - 1).map((v, idx) => {
+        const distractors = poolVocab
+          .filter((o) => o.word !== v.word)
+          .slice(idx, idx + 3)
+          .map((o) => o.word);
+        while (distractors.length < 3) distractors.push("notebook");
+        const opts = shuffleWithRng([v.word, ...distractors.slice(0, 3)], rng);
+        const letter = ["A", "B", "C", "D"][opts.indexOf(v.word)];
+        return {
+          id: uid(),
+          number: idx + 2,
+          prompt: `Which item/activity is mentioned in the passage?`,
+          options: opts,
+          answer: `${letter}. ${v.word}`,
+          level: "thong-hieu" as const,
+        };
+      });
 
       const items: QuestionItem[] = [
         {
@@ -1207,26 +1272,10 @@ function buildSingleExercise(ctx: {
           answer: `A. ${age} years old`,
           level: "nhan-biet",
         },
-        ...chosen.slice(0, 3).map((v, idx) => {
-          const distractors = poolVocab
-            .filter((o) => o.word !== v.word)
-            .slice(idx, idx + 3)
-            .map((o) => o.word);
-          while (distractors.length < 3) distractors.push("notebook");
-          const opts = shuffleWithRng([v.word, ...distractors.slice(0, 3)], rng);
-          const letter = ["A", "B", "C", "D"][opts.indexOf(v.word)];
-          return {
-            id: uid(),
-            number: idx + 2,
-            prompt: `Which item/activity is mentioned in the passage?`,
-            options: opts,
-            answer: `${letter}. ${v.word}`,
-            level: "thong-hieu" as const,
-          };
-        }),
+        ...middleItems,
         {
           id: uid(),
-          number: 5,
+          number: middleItems.length + 2,
           prompt: `Who is ${mainChar}'s friend?`,
           options: [friendChar, "Mr Brown", "Grandpa", "Tony"],
           answer: `A. ${friendChar}`,
@@ -1249,16 +1298,17 @@ function buildSingleExercise(ctx: {
     }
 
     case "reorder-words": {
+      const reorderCount = pickCount(5, 8, 12);
       const candidates: string[] = [];
       for (const p of poolPatterns) {
         if (p.answer.split(/\s+/).length >= 3) candidates.push(p.answer);
         if (p.question.split(/\s+/).length >= 3) candidates.push(p.question);
       }
-      for (const v of poolVocab.slice(0, 5)) {
+      for (const v of poolVocab.slice(0, reorderCount)) {
         candidates.push(makeSimpleSentenceForVocab(v, grade));
       }
 
-      const uniqueSents = Array.from(new Set(candidates)).slice(0, 5);
+      const uniqueSents = Array.from(new Set(candidates)).slice(0, reorderCount);
       const items: QuestionItem[] = uniqueSents.map((sent, idx) => {
         const tokens = sent.trim().split(/\s+/);
         let scrambled = shuffleWithRng(tokens, rng);
@@ -1288,7 +1338,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "error-correction": {
-      const chosen = pickCycle(poolVocab, 5);
+      const chosen = pickCycle(poolVocab, pickCount(5, 8, 12));
       const templates: ((v: VocabItem, charName: string) => {
         buggy: string;
         fixed: string;
@@ -1381,8 +1431,9 @@ function buildSingleExercise(ctx: {
       }
 
       // Fill remaining items directly from concrete unit vocabulary so picture & sentence match 100%!
+      const targetTransCount = pickCount(6, 8, 12);
       let vCursor = 0;
-      while (items.length < 6 && vCursor < poolVocab.length) {
+      while (items.length < targetTransCount && vCursor < poolVocab.length) {
         const v = poolVocab[vCursor++];
         const pair = makeAlignedViEnPair(v, grade);
         if (!items.some((existing) => existing.prompt === pair.vi)) {
@@ -1412,7 +1463,7 @@ function buildSingleExercise(ctx: {
     }
 
     case "speaking-cues": {
-      const totalCues = grade <= 2 ? 6 : 8;
+      const totalCues = pickCount(grade <= 2 ? 6 : 8, 10, 12);
       const chosenVocab = pickDistinctVisualVocab(poolVocab, totalCues);
       const items: QuestionItem[] = chosenVocab.map((v, idx) => {
         const qa = makeAlignedSpeakingPromptForVocab(v, grade);

@@ -925,9 +925,14 @@ function renderExerciseItemsBody(
                 key={c.title}
                 className="border border-slate-300 p-2.5 space-y-2.5 align-top"
               >
-                <div className="border-b border-dashed border-slate-400 h-4" />
-                <div className="border-b border-dashed border-slate-400 h-4" />
-                <div className="border-b border-dashed border-slate-400 h-4" />
+                {Array.from({ length: Math.max(3, c.expectedWords.length) }).map(
+                  (_, lineIdx) => (
+                    <div
+                      key={lineIdx}
+                      className="border-b border-dashed border-slate-400 h-4"
+                    />
+                  )
+                )}
               </td>
             ))}
           </tr>

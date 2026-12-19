@@ -68,6 +68,7 @@ import type {
   GeneratedExam,
   GradeLevel,
   QuestionItem,
+  ReviewDensity,
   Semester,
 } from "@/types/exam";
 
@@ -124,6 +125,7 @@ export function ExamStudioApp() {
   );
 
   const [examType, setExamType] = useState<ExamType>("unit-15m");
+  const [reviewDensity, setReviewDensity] = useState<ReviewDensity>("standard");
   const [theme, setTheme] = useState<ExamThemeId>("vibrant-cards");
   const [exerciseTypes, setExerciseTypes] = useState<ExerciseType[]>(
     getPresetExercises(3, "unit-15m")
@@ -190,6 +192,7 @@ export function ExamStudioApp() {
     setExamType(nextType);
     setExerciseTypes(getPresetExercises(nextGrade, nextType));
     setTheme(getRecommendedTheme(nextType, nextGrade));
+    setReviewDensity(nextType === "review-outline" ? "extended" : "standard");
   };
 
   const activeExam = variants[activeVariantIdx] || null;
@@ -227,6 +230,7 @@ export function ExamStudioApp() {
           semester,
           units,
           examType,
+          reviewDensity,
           theme,
           exerciseTypes,
           variantIndex: v,
@@ -244,12 +248,16 @@ export function ExamStudioApp() {
       clientIncrementQuota(user.id, variantCount);
       setVariants(generatedList);
       setActiveVariantIdx(0);
+      const totalQ = generatedList[0].exercises.reduce(
+        (sum, ex) => sum + ex.items.length,
+        0
+      );
       setBannerMsg(
         generatedList.length > 1
           ? `Đã tạo thành công ${generatedList.length} mã đề tương đương (${generatedList
               .map((v) => v.branding.variantLabel)
-              .join(", ")})!`
-          : `Đã tạo đề mới (${generatedList[0].branding.examSubtitle})!`
+              .join(", ")}) • ${totalQ} câu/đề!`
+          : `Đã tạo đề mới (${generatedList[0].branding.examSubtitle}) — ${generatedList[0].exercises.length} phần • ${totalQ} câu!`
       );
     } finally {
       setGenerating(false);
@@ -261,6 +269,7 @@ export function ExamStudioApp() {
     semester,
     selectedUnitIds,
     examType,
+    reviewDensity,
     theme,
     exerciseTypes,
     variantCount,
@@ -827,6 +836,34 @@ export function ExamStudioApp() {
 
             <div className="flex items-center justify-between pt-1">
               <span className="font-semibold text-slate-600">
+                Số câu mỗi bài:
+              </span>
+              <div className="flex gap-1">
+                {(
+                  [
+                    ["standard", "Vừa"],
+                    ["extended", "Nhiều"],
+                    ["intensive", "Chuyên sâu"],
+                  ] as [ReviewDensity, string][]
+                ).map(([dId, dLabel]) => (
+                  <button
+                    key={dId}
+                    type="button"
+                    onClick={() => setReviewDensity(dId)}
+                    className={`px-2 py-1 rounded-lg font-bold border cursor-pointer text-[11px] ${
+                      reviewDensity === dId
+                        ? "bg-indigo-600 text-white border-indigo-600"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {dLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="font-semibold text-slate-600">
                 Trộn nhiều mã đề (Test 1, 2, 3):
               </span>
               <div className="flex gap-1">
@@ -972,7 +1009,14 @@ export function ExamStudioApp() {
             >
               <span className="flex items-center gap-1.5">
                 <CheckSquare className="w-4 h-4 text-indigo-600" />
-                6. Ma Trận Dạng Bài ({exerciseTypes.length} bài)
+                6. Ma Trận Dạng Bài ({exerciseTypes.length} bài
+                {activeExam
+                  ? ` • ${activeExam.exercises.reduce(
+                      (s, ex) => s + ex.items.length,
+                      0
+                    )} câu`
+                  : ""}
+                )
               </span>
               {showMatrixPicker ? (
                 <ChevronUp className="w-4 h-4" />

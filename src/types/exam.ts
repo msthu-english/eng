@@ -14,6 +14,8 @@ export type ExamType =
   | "final"
   | "review-outline";
 
+export type ReviewDensity = "standard" | "extended" | "intensive";
+
 export type ExamThemeId =
   | "vibrant-cards"
   | "pastel-frame"

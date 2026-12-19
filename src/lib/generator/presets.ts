@@ -171,20 +171,29 @@ export function getPresetExercises(
         "missing-letter",
         "unscramble-letters",
         "look-write-word",
+        "odd-one-out",
         "look-tick-cross",
         "picture-word-match",
+        "speech-bubble",
         "mcq",
+        "translate-vi-en",
       ];
     }
     return [
       "unit-theory",
+      "missing-letter",
+      "unscramble-letters",
       "look-write-word",
       "odd-one-out",
       "word-categorize",
+      "picture-word-match",
+      "look-tick-cross",
       "mcq",
       "dialogue-complete",
       "reading-cloze",
+      "reading-tf",
       "reorder-words",
+      "error-correction",
       "translate-vi-en",
     ];
   }
