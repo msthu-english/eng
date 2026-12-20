@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Archive,
   BookOpen,
+  Check,
   CheckSquare,
   ChevronDown,
   ChevronUp,
@@ -21,6 +22,7 @@ import {
   Star,
   Trash2,
   Volume2,
+  X,
 } from "lucide-react";
 import { A4ExamPaper } from "@/components/exam/A4ExamPaper";
 import { AdminModal } from "@/components/studio/AdminModal";
@@ -38,6 +40,7 @@ import {
   type LibraryEntry,
   listLibrary,
   loadFromLibrary,
+  renameInLibrary,
   saveToLibrary,
   setOpenExamId,
 } from "@/lib/client/exam-library";
@@ -131,6 +134,9 @@ export function ExamStudioApp() {
   const [showAiModal, setShowAiModal] = useState(false);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
+    null
+  );
   const [libraryReady, setLibraryReady] = useState(false);
   /** Bản đề đã ghi vào kho gần nhất, theo id. */
   const persistedRef = useRef(new Map<string, GeneratedExam>());
@@ -611,6 +617,24 @@ export function ExamStudioApp() {
     } catch (err) {
       console.warn("Không mở được đề", err);
       setBannerMsg("Không mở được đề này trong kho.");
+    }
+  };
+
+  const handleRename = async () => {
+    if (!renaming) return;
+    const { id } = renaming;
+    const name = renaming.name.trim();
+    setRenaming(null);
+    try {
+      await renameInLibrary(id, name);
+      setLibrary((prev) =>
+        prev.map((e) =>
+          e.exam.id === id ? { ...e, name: name || undefined } : e
+        )
+      );
+    } catch (err) {
+      console.warn("Không đổi được tên đề", err);
+      setBannerMsg("Không đổi được tên đề.");
     }
   };
 
@@ -1269,8 +1293,53 @@ export function ExamStudioApp() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-2">
-              {library.map(({ exam: item, audioCount }) => {
+              {library.map(({ exam: item, name, audioCount }) => {
                 const isOpen = item.id === activeExam?.id;
+                const displayName =
+                  name ||
+                  `${item.branding.examTitle} (${item.branding.variantLabel})`;
+                if (renaming?.id === item.id) {
+                  return (
+                    <form
+                      key={item.id}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleRename();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setRenaming(null);
+                      }}
+                      className="py-3 pl-3 pr-1 space-y-2 border-l-4 border-l-brand bg-brand-soft"
+                    >
+                      <input
+                        autoFocus
+                        aria-label="Tên đề"
+                        value={renaming.name}
+                        maxLength={120}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) =>
+                          setRenaming({ id: item.id, name: e.target.value })
+                        }
+                        className={fieldClass}
+                      />
+                      <div className="flex gap-1">
+                        <ToolButton
+                          type="submit"
+                          tone="brand"
+                          icon={<Check className="w-4 h-4" />}
+                        >
+                          Lưu tên
+                        </ToolButton>
+                        <ToolButton
+                          icon={<X className="w-4 h-4" />}
+                          onClick={() => setRenaming(null)}
+                        >
+                          Hủy
+                        </ToolButton>
+                      </div>
+                    </form>
+                  );
+                }
                 return (
                   <div
                     key={item.id}
@@ -1287,7 +1356,7 @@ export function ExamStudioApp() {
                       className="text-left flex-1 cursor-pointer hover:text-brand"
                     >
                       <div className="text-sm font-semibold">
-                        {item.branding.examTitle} ({item.branding.variantLabel})
+                        {displayName}
                         {isOpen && (
                           <span className="ml-2 px-2 py-0.5 rounded-lg bg-ink text-white text-xs whitespace-nowrap">
                             Đang mở
@@ -1309,6 +1378,17 @@ export function ExamStudioApp() {
                           </span>
                         )}
                       </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRenaming({ id: item.id, name: displayName })
+                      }
+                      aria-label="Sửa tên đề"
+                      title="Sửa tên đề"
+                      className="p-2.5 rounded-xl text-ink/55 hover:bg-brand-soft hover:text-brand cursor-pointer"
+                    >
+                      <Edit3 className="w-4 h-4" />
                     </button>
                     <button
                       type="button"

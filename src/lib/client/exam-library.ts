@@ -12,11 +12,14 @@ const OPEN_EXAM_KEY = "msthu_open_exam_v1";
 
 export interface LibraryEntry {
   exam: GeneratedExam;
+  /** Tên tự đặt trong kho, không in lên đề. */
+  name?: string;
   audioCount: number;
 }
 
 interface ExamRecord {
   id: string;
+  name?: string;
   exam: GeneratedExam;
   audioExIds: string[];
 }
@@ -118,7 +121,7 @@ export function listLibrary(
     return records
       .filter((r) => isAdmin || r.exam.ownerId === ownerId)
       .sort((a, b) => b.exam.updatedAt.localeCompare(a.exam.updatedAt))
-      .map((r) => ({ exam: r.exam, audioCount: r.audioExIds.length }));
+      .map((r) => ({ exam: r.exam, name: r.name, audioCount: r.audioExIds.length }));
   });
 }
 
@@ -152,7 +155,11 @@ export function saveToLibrary(
     });
     const db = await openDb();
     const tx = db.transaction(["exams", "audio"], "readwrite");
-    const record: ExamRecord = { id: exam.id, exam: stored, audioExIds };
+    const previous = await result<ExamRecord | undefined>(
+      tx.objectStore("exams").get(exam.id)
+    );
+    const name = previous?.name;
+    const record: ExamRecord = { id: exam.id, name, exam: stored, audioExIds };
     tx.objectStore("exams").put(record);
     for (const { key, blob } of changed) {
       const audio: AudioRecord = { key, blob };
@@ -160,7 +167,7 @@ export function saveToLibrary(
     }
     await committed(tx);
     for (const { key, url } of changed) storedAudioUrls.set(key, url);
-    return { exam: stored, audioCount: audioExIds.length };
+    return { exam: stored, name, audioCount: audioExIds.length };
   });
 }
 
@@ -194,6 +201,18 @@ export function loadFromLibrary(id: string): Promise<GeneratedExam | null> {
         listeningAudioUrl: urls.get(ex.id),
       })),
     };
+  });
+}
+
+/** Đặt tên đề trong kho. Tên rỗng thì trở về tên in trên đề. */
+export function renameInLibrary(id: string, name: string): Promise<void> {
+  return enqueue(async () => {
+    const db = await openDb();
+    const tx = db.transaction("exams", "readwrite");
+    const store = tx.objectStore("exams");
+    const record = await result<ExamRecord | undefined>(store.get(id));
+    if (record) store.put({ ...record, name: name || undefined });
+    await committed(tx);
   });
 }
 
