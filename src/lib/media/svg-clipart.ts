@@ -276,6 +276,77 @@ function renderCustomVectorGraphic(customKey: string): string {
     `;
   }
 
+  // 2c-1. Mức độ thường xuyên: thanh 5 nấc và phần trăm
+  if (customKey.startsWith("custom:freq_")) {
+    const pct = Number(customKey.slice("custom:freq_".length)) || 0;
+    const bars = [0, 1, 2, 3, 4]
+      .map((i) => {
+        const h = 16 + i * 10;
+        return `<rect x="${19 + i * 19}" y="${100 - h}" width="15" height="${h}" rx="4" fill="${
+          pct >= (i + 1) * 20 ? "#2563eb" : "#e2e8f0"
+        }" stroke="${pct >= (i + 1) * 20 ? "#1e3a8a" : "#94a3b8"}" stroke-width="1.8"/>`;
+      })
+      .join("");
+    return `
+      <text x="18" y="36" font-family="Arial Black, Arial, sans-serif" font-size="25" font-weight="900" fill="#1e3a8a">${pct}%</text>
+      ${bars}
+    `;
+  }
+
+  // 2c-2. Số lần trong tuần: 7 ô ngày, ô có làm được đánh dấu
+  if (customKey.startsWith("custom:week_")) {
+    const n = Number(customKey.slice("custom:week_".length)) || 1;
+    const on = n === 7 ? [0, 1, 2, 3, 4, 5, 6] : n === 3 ? [0, 2, 4] : n === 2 ? [1, 4] : [2];
+    const cells = [0, 1, 2, 3, 4, 5, 6]
+      .map((i) => {
+        const x = i < 4 ? 19 + i * 24 : 31 + (i - 4) * 24;
+        const y = i < 4 ? 44 : 69;
+        const tick = on.includes(i)
+          ? `<path d="M${x + 4.5} ${y + 10.5} L${x + 8.5} ${y + 15} L${x + 15.5} ${y + 5.5}" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`
+          : "";
+        return `<rect x="${x}" y="${y}" width="20" height="20" rx="5" fill="${
+          on.includes(i) ? "#16a34a" : "#f1f5f9"
+        }" stroke="${on.includes(i) ? "#14532d" : "#94a3b8"}" stroke-width="1.8"/>${tick}`;
+      })
+      .join("");
+    return `
+      <rect x="11" y="18" width="108" height="80" rx="12" fill="#ffffff" stroke="#334155" stroke-width="2.2"/>
+      <path d="M11 36 V30 Q11 18 23 18 H107 Q119 18 119 30 V36 Z" fill="#ef4444"/>
+      ${cells}
+    `;
+  }
+
+  // 2c-3. Tầng nhà: tô sáng đúng tầng, có mũi tên chỉ
+  if (customKey.startsWith("custom:floor_")) {
+    const target = Number(customKey.slice("custom:floor_".length)) || 0;
+    const floors = [0, 1, 2, 3]
+      .map((f) => {
+        const y = 80 - f * 20;
+        const act = f === target;
+        const win = f === 0 ? [30, 70] : [30, 50, 70];
+        return `<rect x="22" y="${y}" width="64" height="20" fill="${act ? "#facc15" : "#e2e8f0"}" stroke="#334155" stroke-width="2"/>${win
+          .map((x) => `<rect x="${x}" y="${y + 5}" width="9" height="10" rx="1.5" fill="#38bdf8" stroke="#334155" stroke-width="1.2"/>`)
+          .join("")}${f === 0 ? `<rect x="49" y="${y + 4}" width="12" height="16" fill="#92400e" stroke="#334155" stroke-width="1.2"/>` : ""}`;
+      })
+      .join("");
+    const ay = 90 - target * 20;
+    return `
+      <rect x="18" y="13" width="72" height="7" rx="2" fill="#dc2626" stroke="#334155" stroke-width="2"/>
+      ${floors}
+      <path d="M118 ${ay} H100 M106 ${ay - 6} L99 ${ay} L106 ${ay + 6}" fill="none" stroke="#dc2626" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    `;
+  }
+
+  // 2c-4. Quốc tịch: người cạnh lá cờ, để khác với tên nước
+  if (customKey.startsWith("custom:nat_")) {
+    return `
+      <g transform="translate(34 2) scale(0.72)">${renderCustomVectorGraphic(
+        `custom:flag_${customKey.slice("custom:nat_".length)}`
+      )}</g>
+      ${drawUnifiedStudent(42, 70, " ", "left")}
+    `;
+  }
+
   // 2d. Analog Teaching Clocks (:00, :15, :30, :45 with colored pie sector!)
   if (customKey.startsWith("custom:clock_")) {
     const mins = customKey.slice("custom:clock_".length);

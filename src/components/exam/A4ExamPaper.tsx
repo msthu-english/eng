@@ -71,15 +71,39 @@ function needsFullWidth(ex: ExamExercise): boolean {
   return WIDE_TYPES.has(ex.type) || (ex.readingPassage?.length ?? 0) > 180;
 }
 
+/** Số cột đáp án theo chữ dài nhất, để chữ không đè lên ô bên cạnh. */
+function optionColumns(options: string[], narrow: boolean): string {
+  const longest = Math.max(...options.map((o) => o.length));
+  if (longest > 16) return "grid-cols-1";
+  if (options.length <= 3) return longest <= (narrow ? 6 : 9) ? "grid-cols-3" : "grid-cols-2";
+  return longest <= 5 && !narrow ? "grid-cols-4" : "grid-cols-2";
+}
+
+function OptionGrid({ options, narrow = false }: { options: string[]; narrow?: boolean }) {
+  return (
+    <div className={`mt-1 grid ${optionColumns(options, narrow)} gap-x-2 gap-y-1`}>
+      {options.map((opt, idx) => (
+        <div key={idx} className="flex items-baseline gap-1.5">
+          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full border-[1.5px] border-ink/45 text-[11px] font-bold shrink-0">
+            {"ABCD"[idx]}
+          </span>
+          <span className="min-w-0">{opt}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Chuỗi gạch dưới thành một dòng kẻ liền. */
 function withBlanks(text: string): React.ReactNode {
   if (!/_{3,}/.test(text)) return text;
-  return text.split(/(_{3,})/).map((part, i) =>
-    /^_{3,}$/.test(part) ? (
-      <span
-        key={i}
-        className="inline-block w-20 border-b-[1.5px] border-ink/60 align-baseline"
-      />
+  // Dấu câu đi liền chỗ trống, không rớt xuống dòng một mình
+  return text.split(/(_{3,}[.,!?]?)/).map((part, i) =>
+    /^_{3,}/.test(part) ? (
+      <span key={i} className="whitespace-nowrap">
+        <span className="inline-block w-20 border-b-[1.5px] border-ink/60 align-baseline" />
+        {part.replace(/_/g, "")}
+      </span>
     ) : (
       part
     )
@@ -683,7 +707,19 @@ function ExerciseBody({
 
   return (
     <div className={wide ? "grid grid-cols-2 gap-x-6" : ""}>
-      {ex.items.map((it) => (
+      {ex.items.map((it) => ex.type === "mcq" && it.visualKey ? (
+        <div
+          key={it.id}
+          className="py-1.5 border-b border-ink/12 avoid-break flex items-center gap-2"
+        >
+          <ItemNumber>{it.number}.</ItemNumber>
+          {picture(it, "w-14 h-14 shrink-0")}
+          <div className="flex-1 min-w-0">
+            <div className="whitespace-pre-line font-semibold">{promptOf(it)}</div>
+            <OptionGrid options={it.options || []} narrow />
+          </div>
+        </div>
+      ) : (
         <div key={it.id} className="py-2 border-b border-ink/12 avoid-break">
           <div className="flex items-center gap-2">
             <ItemNumber>{it.number}.</ItemNumber>
@@ -706,25 +742,8 @@ function ExerciseBody({
           </div>
 
           {it.options && it.options.length > 0 && (
-            <div
-              className={`mt-1.5 pl-[1.9em] grid ${
-                it.options.some((o) => o.length > 16)
-                  ? "grid-cols-1"
-                  : it.options.length === 3
-                  ? "grid-cols-3"
-                  : wide
-                  ? "grid-cols-2"
-                  : "grid-cols-4"
-              } gap-x-2 gap-y-1`}
-            >
-              {it.options.map((opt, idx) => (
-                <div key={idx} className="flex items-baseline gap-1.5">
-                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full border-[1.5px] border-ink/45 text-[11px] font-bold shrink-0">
-                    {"ABCD"[idx]}
-                  </span>
-                  <span className="min-w-0">{opt}</span>
-                </div>
-              ))}
+            <div className="mt-1.5 pl-[1.9em]">
+              <OptionGrid options={it.options} />
             </div>
           )}
 

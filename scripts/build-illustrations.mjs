@@ -71,9 +71,13 @@ const EXACT_RULES = [
   { match: ["beside", "prep_beside", "next_to", "near", "prep_near", "near_tent"], main: "custom:prep_beside", theme: "outdoor" },
 
   // 2. Countries & Nationalities (Custom exact vector flags + landmark badges!)
+  { match: ["nationality_american"], main: "custom:nat_us", theme: "studio" },
+  { match: ["nationality_australian"], main: "custom:nat_au", theme: "studio" },
+  { match: ["nationality_japanese"], main: "custom:nat_jp", theme: "studio" },
+  { match: ["nationality_malaysian"], main: "custom:nat_my", theme: "studio" },
   { match: ["vietnam", "viet_nam", "vietnamese", "subject_vietnamese"], main: "custom:flag_vn", theme: "studio" },
   { match: ["britain", "uk", "country_uk", "flag_britain", "london", "london_big_ben"], main: "custom:flag_uk", theme: "studio" },
-  { match: ["america", "american", "usa", "country_usa", "flag_america", "nationality_american"], main: "custom:flag_us", theme: "studio" },
+  { match: ["america", "american", "usa", "country_usa", "flag_america"], main: "custom:flag_us", theme: "studio" },
   { match: ["australia", "australian", "sydney", "sydney_opera"], main: "custom:flag_au", theme: "studio" },
   { match: ["japan", "japanese", "tokyo", "tokyo_tower"], main: "custom:flag_jp", theme: "studio" },
   { match: ["singapore", "country_singapore", "flag_singapore"], main: "custom:flag_sg", theme: "studio" },
@@ -589,6 +593,17 @@ function resolveVisualRecipe(item) {
       return { theme: "school", main: `custom:month_${mCode}` };
     }
   }
+
+  // Tần suất: mỗi từ một hình riêng, nếu không học sinh không phân biệt được
+  const FREQUENCY = {
+    freq_always: "freq_100", freq_usually: "freq_80", freq_often: "freq_60",
+    freq_sometimes: "freq_40", freq_rarely: "freq_20", freq_never: "freq_0",
+    every_day_calendar: "week_7", twice_a_week: "week_2", three_times_week: "week_3",
+    once_a_week: "week_1",
+  };
+  if (FREQUENCY[vk]) return { theme: "studio", main: `custom:${FREQUENCY[vk]}` };
+  const FLOORS = { ground_floor: 0, first_floor: 1, second_floor: 2, third_floor: 3 };
+  if (vk in FLOORS) return { theme: "outdoor", main: `custom:floor_${FLOORS[vk]}` };
 
   if (
     vk.includes("week") ||

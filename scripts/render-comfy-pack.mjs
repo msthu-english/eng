@@ -133,13 +133,19 @@ function loadAllVocabMap() {
 // Số, màu, cờ, đồng hồ, biển báo, vị trí, địa danh cần đúng tuyệt đối nên giữ hình vector.
 const KEEP_VECTOR_CATEGORIES = new Set(["numbers", "colours", "countries", "time_days"]);
 const KEEP_VECTOR_KEYS =
-  /^(shape_|square_shape|sign_|prep_|flag_|country_|clock_|day_|month_|freq_|colou?r_|number_|point_|price_tag|house_address_sign|distance_km|(ground|first|second|third)_floor|near_tent|ba_na_hills|bai_dinh|hoan_kiem|suoi_tien|hanoi_opera|dragon_bridge|ngo_mon|hoi_an|ban_gioc|phu_quoc|phong_nha|huong_river|birthday_candles|yoyo|toy_yoyo)/;
+  /^(shape_|square_shape|sign_|prep_|flag_|country_|clock_|day_|month_|freq_|colou?r_|number_|point_|price_tag|distance_km|(ground|first|second|third)_floor|near_tent|birthday_candles|yoyo|toy_yoyo)/;
+
+// Danh thắng và hình cụ thể vẫn vẽ tranh dù thuộc nhóm trên
+const RENDER_ANYWAY = /^(sydney_opera|london_big_ben|tokyo_tower|bangkok_temple|country_road)$/;
 
 /** Cùng một từ trong cùng chủ điểm dùng chung một tranh. */
 function groupByWord(vocabMap) {
   const groups = new Map();
   for (const entry of vocabMap.values()) {
-    if (KEEP_VECTOR_CATEGORIES.has(entry.category) || KEEP_VECTOR_KEYS.test(entry.visualKey)) {
+    if (
+      !RENDER_ANYWAY.test(entry.visualKey) &&
+      (KEEP_VECTOR_CATEGORIES.has(entry.category) || KEEP_VECTOR_KEYS.test(entry.visualKey))
+    ) {
       continue;
     }
     const id = `${entry.word.toLowerCase()}|${entry.category}`;
@@ -185,6 +191,15 @@ const SUBJECT_OVERRIDES = {
   tall_person: "a very tall boy standing next to a much shorter boy, full body, both smiling",
   drink_warm_water: "a clear glass of plain water with gentle steam rising from it",
   crescent_moon: "a yellow crescent moon with a few small stars around it",
+  house_address_sign: "a house front door with a mailbox beside it and a small plate showing only the number 25 on the wall",
+  ngo_mon_square: "the Ngo Mon gate of the Imperial City in Hue Vietnam, a wide U-shaped stone gate with arched doorways and a two-storey pavilion with yellow tiled roofs on top",
+  hoi_an_old_town: "Hoi An ancient town Vietnam, yellow old houses with brown tiled roofs, many colourful silk lanterns hanging over the street",
+  hoan_kiem_lake: "Turtle Tower, a small old grey stone tower on a tiny green island in the middle of Hoan Kiem Lake in Hanoi, the red arched wooden The Huc bridge nearby",
+  ba_na_hills: "the Golden Bridge at Ba Na Hills Vietnam, a curved golden walkway held up by two giant weathered stone hands, green mountains and clouds",
+  dragon_bridge: "the Dragon Bridge in Da Nang Vietnam, a road bridge over a river with a long golden steel dragon body waving along it and a dragon head at the end",
+  hanoi_opera_house: "the Hanoi Opera House, a yellow and white French colonial theatre building with columns, grey domed roofs and wide front steps",
+  bai_dinh_pagoda: "Bai Dinh Pagoda in Ninh Binh Vietnam, a tall multi-storey brown pagoda tower with curved tiled roofs beside a large temple hall, green hills",
+  huong_river: "the Perfume River in Hue Vietnam with a dragon-headed tourist boat, the white steel arches of Truong Tien bridge behind",
   climbing_tree: "a brown monkey climbing up a tall tree trunk with green leaves",
   go_downstairs: "front view of a smiling child coming down a staircase towards the viewer, face visible, one hand on the handrail, the steps rise up behind the child",
   watch_fish: "a boy and a girl seen from behind pointing at a large glass aquarium full of colourful fish",

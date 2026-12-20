@@ -1014,6 +1014,10 @@ function renderExerciseToDocxBlocks(
       continue;
     }
 
+    const mcqImage =
+      ex.type === "mcq" && it.visualKey
+        ? buildItemImageRun(it, 48, 44, preloadedPngs)
+        : null;
     const suffix =
       ex.type === "reading-tf"
         ? "      [  True  /  False  ]"
@@ -1024,6 +1028,7 @@ function renderExerciseToDocxBlocks(
         spacing: { before: 70, after: 40 },
         children: [
           new TextRun({ text: `${it.number}. `, bold: true, size: 20 }),
+          ...(mcqImage ? [mcqImage, new TextRun({ text: "  ", size: 20 })] : []),
           new TextRun({ text: it.prompt + suffix, size: 20 }),
         ],
       })

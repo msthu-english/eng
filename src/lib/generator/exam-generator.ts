@@ -17,7 +17,9 @@ import {
   makeSimpleSentenceForVocab,
   withArticle,
 } from "@/lib/generator/vocab-sentence";
+import { ALL_CURRICULUM_UNITS } from "@/lib/curriculum";
 import { VISUAL_KEY_RECIPES } from "@/lib/media/illustration-bank.generated";
+import { resolveStaticCartoonWebpUrl } from "@/lib/media/svg-clipart";
 import type {
   BookSeriesMeta,
   CategorizeColumn,
@@ -398,6 +400,89 @@ function pickDistinctVisualVocab(pool: VocabItem[], count: number): VocabItem[] 
     }
   }
   return pickCycle(chosen, count);
+}
+
+function containsWord(sentence: string, word: string): boolean {
+  return replaceWordIgnoreCase(sentence, word, "\u0000") !== sentence;
+}
+
+const SAME_MEANING: string[][] = [
+  ["hi", "hello"],
+  ["bye", "goodbye"],
+  ["mum", "mom", "mother"],
+  ["dad", "father"],
+  ["grandma", "grandmother"],
+  ["grandpa", "grandfather"],
+  ["autumn", "fall"],
+  ["shop", "store"],
+  ["cinema", "movie theater"],
+  ["picture", "photo"],
+  ["rubber", "eraser"],
+  ["football", "soccer"],
+  ["trousers", "pants"],
+  ["jumper", "sweater"],
+  ["chips", "fries"],
+  ["big", "large"],
+  ["bike", "bicycle"],
+];
+
+/** Cả hai từ đều có thể là đáp án cho cùng một tranh. */
+function couldBothFit(a: VocabItem, b: VocabItem): boolean {
+  const wa = a.word.toLowerCase();
+  const wb = b.word.toLowerCase();
+  if (containsWord(wa, wb) || containsWord(wb, wa)) return true;
+  if (SAME_MEANING.some((g) => g.includes(wa) && g.includes(wb))) return true;
+  const meaning = (v: VocabItem) => v.meaningVi.toLowerCase().split(/[,;/(]/)[0].trim();
+  if (meaning(a) && meaning(a) === meaning(b)) return true;
+  const image = (v: VocabItem) =>
+    resolveStaticCartoonWebpUrl(v.visualKey) || VISUAL_KEY_RECIPES[v.visualKey] || v.visualKey;
+  return image(a) === image(b);
+}
+
+/** Đáp án ngoài từ vựng của Unit: tìm tranh ở Unit khác để câu chỉ còn một đáp án đúng. */
+function findPicturableVocab(word: string, bookId: BookSeriesMeta["id"]): VocabItem | null {
+  const w = word.toLowerCase();
+  if (/^(is|are|am|do|does|can|you|it|go|one|here|there)$/.test(w)) return null;
+  const forms = [w, w.replace(/s$/, "")];
+  const matches = ALL_CURRICULUM_UNITS.flatMap((u) =>
+    u.vocabulary
+      .filter(
+        (v) =>
+          forms.includes(v.word.toLowerCase()) &&
+          !["greetings", "adjectives", "actions"].includes(v.category)
+      )
+      .map((v) => ({ sameBook: u.bookId === bookId, v }))
+  );
+  const found = (matches.find((x) => x.sameBook) || matches[0])?.v;
+  return found ? { ...found, word } : null;
+}
+
+/** Đáp án nhiễu cho câu trắc nghiệm: không từ nào cũng đúng với câu đó. */
+function pickDistractors(
+  target: VocabItem | string,
+  pool: VocabItem[],
+  count: number,
+  rng: () => number
+): string[] {
+  const answer: VocabItem =
+    typeof target === "string"
+      ? { word: target, meaningVi: "", category: "adjectives", visualKey: target }
+      : target;
+  const fillers: VocabItem[] = (
+    [
+      ["monkey", "con khỉ", "animals"],
+      ["milk", "sữa", "food_drink"],
+      ["book", "quyển sách", "school_things"],
+      ["rainbow", "cầu vồng", "nature"],
+      ["robot", "người máy", "toys"],
+    ] as const
+  ).map(([word, meaningVi, category]) => ({ word, meaningVi, category, visualKey: word }));
+  const chosen: VocabItem[] = [];
+  for (const v of [...shuffleWithRng(pool, rng), ...fillers]) {
+    if (chosen.length === count) break;
+    if (![answer, ...chosen].some((c) => couldBothFit(c, v))) chosen.push(v);
+  }
+  return chosen.map((v) => v.word);
 }
 
 function buildSingleExercise(ctx: {
@@ -918,10 +1003,12 @@ function buildSingleExercise(ctx: {
         if (cursor % 2 === 0 && poolPatterns.length > 0 && halfIdx < poolPatterns.length * 2) {
           const pat = poolPatterns[halfIdx % poolPatterns.length];
           const words = pat.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
-          const targetWord =
-            poolVocab.find((v) =>
-              pat.answer.toLowerCase().includes(v.word.toLowerCase())
-            )?.word || words[words.length - 1];
+          // Từ dài nhất trước, để "riding a bike" không bị che mất một nửa thành "bike"
+          const targetVocab = [...poolVocab]
+            .sort((a, b) => b.word.length - a.word.length)
+            .find((v) => containsWord(pat.answer, v.word));
+          const targetWord = targetVocab?.word || words[words.length - 1];
+          const target = targetVocab || findPicturableVocab(targetWord, bookId) || targetWord;
           const stem = `— ${pat.question}\n— ${replaceWordIgnoreCase(
             pat.answer,
             targetWord,
@@ -932,21 +1019,20 @@ function buildSingleExercise(ctx: {
             continue;
           }
           usedStems.add(stem);
-          const distractors = shuffleWithRng(
-            poolVocab.filter((v) => v.word.toLowerCase() !== targetWord.toLowerCase()),
+          const distractors = pickDistractors(
+            target,
+            poolVocab,
+            optionCount - 1,
             rng
-          )
-            .slice(0, optionCount - 1)
-            .map((v) => v.word);
-          while (distractors.length < optionCount - 1) {
-            distractors.push(["fine", "hello", "book", "yes"][distractors.length]);
-          }
+          );
           const options = shuffleWithRng([targetWord, ...distractors], rng);
           const letter = ["A", "B", "C", "D"][options.indexOf(targetWord)];
           items.push({
             id: uid(),
             number: num,
             prompt: stem,
+            visualKey: typeof target === "string" ? undefined : target.visualKey,
+            imagePrompt: typeof target === "string" ? undefined : target.imagePrompt,
             options,
             answer: `${letter}. ${targetWord}`,
             level: "thong-hieu",
@@ -961,18 +1047,15 @@ function buildSingleExercise(ctx: {
             continue;
           }
           usedStems.add(finalStem);
-          const distractors = shuffleWithRng(
-            poolVocab.filter((other) => other.word.toLowerCase() !== v.word.toLowerCase()),
-            rng
-          )
-            .slice(0, optionCount - 1)
-            .map((other) => other.word);
+          const distractors = pickDistractors(v, poolVocab, optionCount - 1, rng);
           const options = shuffleWithRng([v.word, ...distractors], rng);
           const letter = ["A", "B", "C", "D"][options.indexOf(v.word)];
           items.push({
             id: uid(),
             number: num,
             prompt: finalStem,
+            visualKey: v.visualKey,
+            imagePrompt: v.imagePrompt,
             options,
             answer: `${letter}. ${v.word}`,
             level: "nhan-biet",
@@ -989,7 +1072,9 @@ function buildSingleExercise(ctx: {
         badgeColor: color,
         title: "Choose the correct answer.",
         instruction:
-          optionCount === 3 ? "(Circle A, B or C.)" : "(Circle A, B, C or D.)",
+          optionCount === 3
+            ? "(Look at the pictures and circle A, B or C.)"
+            : "(Look at the pictures and circle A, B, C or D.)",
         pointsPerItem: 0.5,
         items,
       };
@@ -1559,6 +1644,12 @@ function makeAlignedSpeakingPromptForVocab(
   const w = v.word;
   if (w.toLowerCase() === "years old") {
     return { question: "How old are you?", answer: `I'm ${grade + 5} years old.` };
+  }
+  if (w === "kilometre" || w === "thousand dong") {
+    return {
+      question: w === "kilometre" ? "How far is it from here?" : "How much is it?",
+      answer: makeSimpleSentenceForVocab(v, grade),
+    };
   }
   switch (v.category) {
     case "animals":
