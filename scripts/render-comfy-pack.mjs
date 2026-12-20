@@ -133,7 +133,7 @@ function loadAllVocabMap() {
 // Số, màu, cờ, đồng hồ, biển báo, vị trí, địa danh cần đúng tuyệt đối nên giữ hình vector.
 const KEEP_VECTOR_CATEGORIES = new Set(["numbers", "colours", "countries", "time_days"]);
 const KEEP_VECTOR_KEYS =
-  /^(shape_|square_shape|sign_|prep_|flag_|country_|clock_|day_|month_|freq_|colou?r_|number_|point_|price_tag|house_address_sign|distance_km|(ground|first|second|third)_floor|near_tent|ba_na_hills|bai_dinh|hoan_kiem|suoi_tien|hanoi_opera|dragon_bridge|ngo_mon|hoi_an|ban_gioc|phu_quoc|phong_nha|huong_river|birthday_candles)/;
+  /^(shape_|square_shape|sign_|prep_|flag_|country_|clock_|day_|month_|freq_|colou?r_|number_|point_|price_tag|house_address_sign|distance_km|(ground|first|second|third)_floor|near_tent|ba_na_hills|bai_dinh|hoan_kiem|suoi_tien|hanoi_opera|dragon_bridge|ngo_mon|hoi_an|ban_gioc|phu_quoc|phong_nha|huong_river|birthday_candles|yoyo|toy_yoyo)/;
 
 /** Cùng một từ trong cùng chủ điểm dùng chung một tranh. */
 function groupByWord(vocabMap) {
@@ -152,6 +152,46 @@ function groupByWord(vocabMap) {
 // Từ mà mô tả gốc vẽ ra khó hiểu
 const SUBJECT_OVERRIDES = {
   weather_windy: "a child leaning into a strong wind, umbrella turned inside out, scarf and leaves blowing sideways",
+  action_finish: "a happy child runner with raised arms breaking a red ribbon at the end of a race, no banner, no signs",
+  action_start: "a child crouching in a sprint start position behind a white line on a running track, ready to run, no signs",
+  action_roar: "a lion with a big mane roaring with its mouth wide open showing its teeth, head raised",
+  brother: "two young brothers, an older boy about ten years old with his arm around a little boy about five years old",
+  sister: "a ten year old girl with pigtails hugging her little brother, both young children smiling",
+  childrens_day: "three happy children holding colourful balloons and lollipops, confetti in the air, no banner, no writing",
+  sports_day: "children in sports clothes running a relay race on a school field, one child holds a golden trophy, no banner, no writing",
+  subject_english: "a school textbook with a red double-decker bus and a clock tower drawn on its cover, the cover has no letters",
+  quiz_paper: "a sheet of paper with three green tick marks and short plain grey lines, a pencil lying beside it, no letters",
+  maths_teacher: "a smiling woman teacher holding a big triangle ruler and a compass in front of a plain green board with a drawn circle and triangle",
+  solve_maths: "a boy at a desk thinking with a pencil, coloured counting blocks and an abacus in front of him",
+  nose: "close-up of a smiling child's face, the child points with one finger at the tip of the nose, natural human nose",
+  food_ice_cream: "an ice cream cone with two round scoops, pink and cream coloured, in a waffle cone",
+  glue_stick: "a lipstick-shaped paper glue stick: a short thick cylinder tube with a green base, a solid flat-topped white glue cylinder sticking out, the round green cap lying next to it",
+  wall: "a plain red brick wall with a straight flat top, front view",
+  office_worker: "a woman in an office suit sitting at a desk, seen from the front, talking on the phone and writing in a notebook, stacks of folders on the desk, no computer",
+  subject_it: "a plain black desktop computer with a blank screen, keyboard and mouse, no brand symbols",
+  bus: "a yellow school bus seen exactly from the side, with children's faces at the windows",
+  family_car: "a small green cartoon family car, side view, no badge, no emblem",
+  stomach_ache: "a child bending forward with both hands on the belly and a painful face, plain t-shirt",
+  stairs_upstairs: "a child walking up an indoor staircase seen from the side, one hand on the handrail, stepping to a higher step",
+  taxi: "a yellow taxi car with a black and white checkered stripe and a small blank light on the roof, side view, no letters",
+  yellow_taxi: "a yellow taxi car with a black and white checkered stripe and a small blank light on the roof, front three-quarter view, no letters",
+  zoo: "a zoo scene with an elephant, a giraffe and a monkey behind low wooden fences along a path, no gate, no signs, no letters",
+  big_box: "a very big cardboard box, a small child standing beside it looks up at it",
+  bus_station: "a bus stopped beside a bus stop shelter with a bench and waiting people, blank signs, no letters",
+  shoes: "a pair of blue children's sneakers",
+  lions: "two lions sitting side by side, one male with a mane and one female",
+  supersonic_plane: "a white supersonic passenger aircraft shaped like a paper dart, very long needle nose, one big triangular delta wing, flying above the clouds with white speed lines",
+  short_person: "a short boy standing next to a much taller boy, full body, both smiling",
+  tall_person: "a very tall boy standing next to a much shorter boy, full body, both smiling",
+  drink_warm_water: "a clear glass of plain water with gentle steam rising from it",
+  crescent_moon: "a yellow crescent moon with a few small stars around it",
+  climbing_tree: "a brown monkey climbing up a tall tree trunk with green leaves",
+  go_downstairs: "front view of a smiling child coming down a staircase towards the viewer, face visible, one hand on the handrail, the steps rise up behind the child",
+  watch_fish: "a boy and a girl seen from behind pointing at a large glass aquarium full of colourful fish",
+  read_comics: "a smiling boy sitting on a cushion reading a thin open picture magazine, its pages show small panels with cartoon cats and dogs",
+  activity_comic_book: "an open picture magazine lying flat, its pages divided into panels with a cartoon cat chasing a ball, empty speech bubbles",
+  game_tag: "a girl running and reaching out to touch the shoulder of a laughing boy who runs away in a schoolyard",
+  close_book: "one closed thick blue book lying flat on a desk, a smiling child behind the desk resting both palms on top of the shut cover",
 };
 
 function buildRich2dCartoonPrompt(entry) {
