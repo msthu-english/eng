@@ -493,7 +493,7 @@ function ExerciseHeader({
         <p className="text-[12px] text-ink/70">{ex.instruction.replace(/^\(|\)$/g, "")}</p>
       </div>
 
-      {ex.type !== "unit-theory" && (
+      {ex.part === "LISTENING" && (
         <div className="no-print shrink-0">
           {ex.listeningAudioUrl ? (
             <div className="flex items-center gap-2">

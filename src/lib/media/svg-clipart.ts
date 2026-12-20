@@ -10,6 +10,11 @@ import type { SpeechBubbleVisual } from "@/types/exam";
  * if available in public/illustrations/, automatically handling GitHub Pages /eng basePath.
  */
 const WEBP_SYNONYM_MAP: Record<string, string> = {
+  country_vietnam: "flag_vietnam",
+  country_usa: "flag_america",
+  country_uk: "flag_britain",
+  country_australia: "flag_australia",
+  country_singapore: "flag_singapore",
   hobby_ride_bike: "ride_bike",
   ride_my_bike: "ride_bike",
   cycling: "ride_bike",

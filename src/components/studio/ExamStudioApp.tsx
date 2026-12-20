@@ -179,6 +179,8 @@ export function ExamStudioApp() {
   };
 
   const activeExam = variants[activeVariantIdx] || null;
+  const hasListening =
+    activeExam?.exercises.some((e) => e.part === "LISTENING") ?? false;
 
   const handleGenerateExam = useCallback(async () => {
     if (!user) return;
@@ -268,7 +270,9 @@ export function ExamStudioApp() {
     persistedRef.current.set(exam.id, exam);
     setVariants([exam]);
     setActiveVariantIdx(0);
-    const withAudio = exam.exercises.find((e) => e.listeningAudioUrl);
+    const withAudio = exam.exercises.find(
+      (e) => e.part === "LISTENING" && e.listeningAudioUrl
+    );
     setActiveAudioUrl(withAudio?.listeningAudioUrl || "");
     setActiveAudioLabel(
       withAudio ? `Bài ${withAudio.exerciseNumber}: ${withAudio.title}` : ""
@@ -455,25 +459,14 @@ export function ExamStudioApp() {
   const handleListeningAudioAction = async () => {
     if (!activeExam || synthesizingAudio) return;
 
-    const listeningExs = activeExam.exercises.filter(
-      (e) => e.part === "LISTENING"
-    );
-    const targets =
-      listeningExs.length > 0
-        ? listeningExs
-        : activeExam.exercises
-            .filter((e) => e.type !== "unit-theory")
-            .slice(0, 1);
-
+    const targets = activeExam.exercises.filter((e) => e.part === "LISTENING");
     if (targets.length === 0) return;
 
     try {
       const urls = await synthesizeInto(activeExam.id, targets);
       playAudio(urls.get(targets[0].id)!, targets[0]);
       setBannerMsg(
-        listeningExs.length > 0
-          ? `Đã tạo hoàn tất ${targets.length} file nghe đọc 2 lần chuẩn phòng thi! Đang phát bài đầu tiên...`
-          : `Đã tạo & phát file nghe đọc 2 lần cho Bài ${targets[0].exerciseNumber}: ${targets[0].title}! (Mẹo: Chọn 'Đề Giữa Kỳ / Cuối Kỳ' bên trái nếu muốn đề có đủ 3 bài Listening riêng)`
+        `Đã tạo hoàn tất ${targets.length} file nghe đọc 2 lần chuẩn phòng thi! Đang phát bài đầu tiên...`
       );
     } catch (err) {
       setBannerMsg(
@@ -1139,19 +1132,21 @@ export function ExamStudioApp() {
               >
                 Đáp án
               </ToolButton>
-              <ToolButton
-                icon={
-                  synthesizingAudio ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Volume2 className="w-4 h-4" />
-                  )
-                }
-                disabled={!activeExam || synthesizingAudio}
-                onClick={handleListeningAudioAction}
-              >
-                {synthesizingAudio ? "Đang tạo..." : "File nghe"}
-              </ToolButton>
+              {hasListening && (
+                <ToolButton
+                  icon={
+                    synthesizingAudio ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Volume2 className="w-4 h-4" />
+                    )
+                  }
+                  disabled={synthesizingAudio}
+                  onClick={handleListeningAudioAction}
+                >
+                  {synthesizingAudio ? "Đang tạo..." : "File nghe"}
+                </ToolButton>
+              )}
               <ToolButton
                 icon={
                   comfyRunningCount > 0 ? (

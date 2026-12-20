@@ -408,22 +408,9 @@ export async function synthesizeDoubleReadExerciseWav(
 
   try {
     const linesToSpeak: string[] = [];
-    if (exercise.part === "LISTENING") {
-      for (const it of exercise.items) {
-        const line =
-          it.listeningScriptLine || it.prompt.replace(/_{2,}/g, it.answer);
-        linesToSpeak.push(`Number ${it.number}. ${line}`);
-      }
-    } else if (exercise.readingPassage) {
-      linesToSpeak.push(exercise.readingPassage);
-    } else {
-      for (const it of exercise.items.slice(0, 6)) {
-        const clean = `${it.prompt} ${it.subPrompt || ""}`
-          .replace(/_{2,}/g, it.answer)
-          .replace(/\(\d+\)/g, "")
-          .trim();
-        linesToSpeak.push(`Number ${it.number}. ${clean}`);
-      }
+    for (const it of exercise.items) {
+      const line = it.listeningScriptLine || it.prompt.replace(/_{2,}/g, it.answer);
+      linesToSpeak.push(`Number ${it.number}. ${line}`);
     }
 
     // Quick Tier 1 check: only attempt VoiceStudio if running locally or fast reachable
@@ -544,7 +531,7 @@ async function synthesizeWithKokoro(
     const [, num, text] = linesToSpeak[i].match(/^(Number \d+\.)?\s*([\s\S]*)$/)!;
     if (num) body.push(await say(num, "narrator"), makeSilence24k(0.55));
     const role =
-      (exercise.part === "LISTENING" && exercise.items[i]?.speakerVoice) || "girl";
+      exercise.items[i]?.speakerVoice || "girl";
     // Đọc từng câu để có nhịp nghỉ tự nhiên và không vượt giới hạn độ dài của model
     for (const sentence of splitSentences(text)) {
       body.push(await say(sentence, role), makeSilence24k(0.35));

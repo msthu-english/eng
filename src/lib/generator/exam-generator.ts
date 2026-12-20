@@ -424,6 +424,11 @@ const SAME_MEANING: string[][] = [
   ["chips", "fries"],
   ["big", "large"],
   ["bike", "bicycle"],
+  ["america", "american", "the usa"],
+  ["britain", "the uk"],
+  ["australia", "australian"],
+  ["japan", "japanese"],
+  ["malaysia", "malaysian"],
 ];
 
 /** Cả hai từ đều có thể là đáp án cho cùng một tranh. */
