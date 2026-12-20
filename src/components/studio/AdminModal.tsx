@@ -22,6 +22,7 @@ import {
   clientListUsers,
   clientSaveSettings,
 } from "@/lib/client/saas-store";
+import { countLibrary } from "@/lib/client/exam-library";
 import type {
   AppUser,
   BookSeriesId,
@@ -42,9 +43,12 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
   );
 
   const [users, setUsers] = useState<AppUser[]>([]);
+  const [examsCount, setExamsCount] = useState(0);
+  useEffect(() => {
+    void countLibrary().then(setExamsCount, () => {});
+  }, []);
   const [stats, setStats] = useState({
     usersCount: 0,
-    examsCount: 0,
     bankCount: 0,
     assetsCount: 0,
   });
@@ -212,7 +216,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
               <div className="grid grid-cols-4 gap-3">
                 {[
                   { label: "Tổng Tài Khoản", val: stats.usersCount },
-                  { label: "Đề Đã Lưu", val: stats.examsCount },
+                  { label: "Đề Đã Lưu", val: examsCount },
                   { label: "Câu Hỏi Nạp Thêm", val: stats.bankCount },
                   { label: "Tranh AI Đã Cache", val: stats.assetsCount },
                 ].map((s) => (

@@ -16,9 +16,9 @@ import {
   Loader2,
   LogOut,
   Printer,
-  Save,
   Settings,
   Sparkles,
+  Star,
   Trash2,
   Volume2,
 } from "lucide-react";
@@ -33,12 +33,18 @@ import {
   synthesizeDoubleReadExerciseWav,
 } from "@/lib/client/browser-media";
 import {
-  clientDeleteExam,
+  deleteFromLibrary,
+  getOpenExamId,
+  type LibraryEntry,
+  listLibrary,
+  loadFromLibrary,
+  saveToLibrary,
+  setOpenExamId,
+} from "@/lib/client/exam-library";
+import {
   clientGetCurrentUser,
   clientIncrementQuota,
-  clientListExams,
   clientLogout,
-  clientSaveExam,
 } from "@/lib/client/saas-store";
 import {
   BOOK_SERIES_LIST,
@@ -124,7 +130,10 @@ export function ExamStudioApp() {
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
-  const [savedExams, setSavedExams] = useState<GeneratedExam[]>([]);
+  const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const [libraryReady, setLibraryReady] = useState(false);
+  /** Bản đề đã ghi vào kho gần nhất, theo id. */
+  const persistedRef = useRef(new Map<string, GeneratedExam>());
 
   useEffect(() => {
     const current = clientGetCurrentUser();
@@ -209,13 +218,13 @@ export function ExamStudioApp() {
             variantLabel: `Test ${v}`,
           },
         });
-        const saved = clientSaveExam(built, user.id);
-        generatedList.push(saved);
+        generatedList.push({ ...built, ownerId: user.id });
       }
 
       clientIncrementQuota(user.id, variantCount);
       setVariants(generatedList);
       setActiveVariantIdx(0);
+      setActiveAudioUrl("");
       const totalQ = generatedList[0].exercises.reduce(
         (sum, ex) => sum + ex.items.length,
         0
@@ -248,64 +257,197 @@ export function ExamStudioApp() {
     customPatterns,
   ]);
 
-  useEffect(() => {
-    if (user && variants.length === 0 && availableUnits.length > 0) {
-      void handleGenerateExam();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, availableUnits.length]);
-
-  const handleUpdateActiveExam = (updated: GeneratedExam) => {
-    setVariants((prev) =>
-      prev.map((v, idx) => (idx === activeVariantIdx ? updated : v))
+  /** Đưa đề trong kho lên trang, kèm thanh phát file nghe đã lưu. */
+  const showSavedExam = (exam: GeneratedExam) => {
+    persistedRef.current.set(exam.id, exam);
+    setVariants([exam]);
+    setActiveVariantIdx(0);
+    const withAudio = exam.exercises.find((e) => e.listeningAudioUrl);
+    setActiveAudioUrl(withAudio?.listeningAudioUrl || "");
+    setActiveAudioLabel(
+      withAudio ? `Bài ${withAudio.exerciseNumber}: ${withAudio.title}` : ""
     );
   };
 
-  const handleSaveEdits = () => {
-    if (!activeExam || !user) return;
-    clientSaveExam(activeExam, user.id);
-    setBannerMsg("Đã lưu mọi chỉnh sửa trên trang A4 vào Kho đề!");
+  // Đăng nhập hoặc F5: nạp kho đề rồi mở lại đề đã lưu đang xem dở
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const entries = await listLibrary(user.id, user.role === "ADMIN");
+        const openId = getOpenExamId();
+        const exam = entries.some((e) => e.exam.id === openId)
+          ? await loadFromLibrary(openId!)
+          : null;
+        if (cancelled) return;
+        setLibrary(entries);
+        if (exam) {
+          showSavedExam(exam);
+          setMobilePane("paper");
+        }
+      } catch (err) {
+        console.warn("Không mở được kho đề", err);
+        if (!cancelled)
+          setBannerMsg("Trình duyệt không mở được kho đề, đề sẽ không lưu lại được.");
+      }
+      if (!cancelled) setLibraryReady(true);
+    })();
+    return () => {
+      cancelled = true;
+      setLibraryReady(false);
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (libraryReady && variants.length === 0 && availableUnits.length > 0) {
+      void handleGenerateExam();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libraryReady, availableUnits.length]);
+
+  const isActiveSaved = library.some((e) => e.exam.id === activeExam?.id);
+
+  useEffect(() => {
+    if (activeExam && libraryReady) {
+      setOpenExamId(isActiveSaved ? activeExam.id : null);
+    }
+  }, [activeExam, libraryReady, isActiveSaved]);
+
+  const persistExam = async (exam: GeneratedExam) => {
+    if (!user) return;
+    const entry = await saveToLibrary(exam, user.id);
+    persistedRef.current.set(exam.id, exam);
+    setLibrary((prev) => [
+      entry,
+      ...prev.filter((e) => e.exam.id !== exam.id),
+    ]);
   };
 
-  const handleSynthesizeSingleExercise = async (targetEx: ExamExercise) => {
-    if (!activeExam) return;
-    setSynthesizingAudio(true);
-    setSynthesizingExId(targetEx.id);
-    try {
-      const { wavUrl } = await synthesizeDoubleReadExerciseWav(
-        targetEx,
-        (msg) => setBannerMsg(msg)
-      );
-      const nextExam: GeneratedExam = {
-        ...activeExam,
-        exercises: activeExam.exercises.map((e) =>
-          e.id === targetEx.id ? { ...e, listeningAudioUrl: wavUrl } : e
-        ),
-      };
-      handleUpdateActiveExam(nextExam);
-      if (user) clientSaveExam(nextExam, user.id);
+  const reportSaveError = (err: unknown) => {
+    console.warn("Không lưu được đề", err);
+    setBannerMsg(
+      "Không lưu được đề vào kho. Bộ nhớ trình duyệt có thể đã đầy, hãy xóa bớt đề cũ."
+    );
+  };
 
-      setActiveAudioUrl(wavUrl);
-      setActiveAudioLabel(`Bài ${targetEx.exerciseNumber}: ${targetEx.title}`);
-      setBannerMsg(
-        `Đã tạo xong File Nghe đọc 2 lần cho Bài ${targetEx.exerciseNumber}! Đang phát tự động...`
+  // Đề đã lưu thì mọi chỉnh sửa, tranh và file nghe mới đều tự lưu theo
+  useEffect(() => {
+    const changed = variants.filter(
+      (v) =>
+        library.some((e) => e.exam.id === v.id) &&
+        persistedRef.current.get(v.id) !== v
+    );
+    if (changed.length === 0) return;
+    const timer = setTimeout(() => {
+      for (const exam of changed) persistExam(exam).catch(reportSaveError);
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variants, library]);
+
+  const handleUpdateActiveExam = (updated: GeneratedExam) => {
+    setVariants((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+  };
+
+  /** Tạo file nghe cho các bài và gắn vào đề. Trả về URL theo id bài. */
+  const synthesizeInto = async (examId: string, targets: ExamExercise[]) => {
+    setSynthesizingAudio(true);
+    try {
+      const urls = new Map<string, string>();
+      for (const ex of targets) {
+        setSynthesizingExId(ex.id);
+        const { wavUrl } = await synthesizeDoubleReadExerciseWav(ex, (msg) =>
+          setBannerMsg(msg)
+        );
+        urls.set(ex.id, wavUrl);
+      }
+      setVariants((prev) =>
+        prev.map((v) =>
+          v.id === examId
+            ? {
+                ...v,
+                exercises: v.exercises.map((e) =>
+                  urls.has(e.id) ? { ...e, listeningAudioUrl: urls.get(e.id) } : e
+                ),
+              }
+            : v
+        )
       );
-      setTimeout(() => {
-        audioPlayerRef.current?.play().catch(() => {});
-      }, 120);
-    } catch (err) {
-      setBannerMsg(
-        `Lỗi tạo giọng đọc: ${err instanceof Error ? err.message : String(err)}`
-      );
+      return urls;
     } finally {
       setSynthesizingAudio(false);
       setSynthesizingExId(null);
     }
   };
 
+  const handleToggleSaved = async () => {
+    if (!activeExam || !user) return;
+    if (isActiveSaved) {
+      if (window.confirm("Bỏ đề này và file nghe của đề khỏi Kho đề?")) {
+        await handleDeleteSaved(activeExam.id);
+        setBannerMsg("Đã bỏ đề khỏi Kho đề.");
+      }
+      return;
+    }
+    try {
+      // Xin trình duyệt đừng tự dọn kho đề khi máy thiếu chỗ
+      void navigator.storage?.persist?.();
+      await persistExam(activeExam);
+    } catch (err) {
+      reportSaveError(err);
+      return;
+    }
+    const missing = activeExam.exercises.filter(
+      (e) => e.part === "LISTENING" && !e.listeningAudioUrl
+    );
+    if (missing.length === 0 || synthesizingAudio) {
+      setBannerMsg("Đã lưu đề vào Kho đề. Các chỉnh sửa sau này tự lưu theo.");
+      return;
+    }
+    try {
+      const urls = await synthesizeInto(activeExam.id, missing);
+      setActiveAudioUrl(urls.get(missing[0].id) || "");
+      setActiveAudioLabel(
+        `Bài ${missing[0].exerciseNumber}: ${missing[0].title}`
+      );
+      setBannerMsg(
+        `Đã lưu đề và ${missing.length} file nghe vào Kho đề. Các chỉnh sửa sau này tự lưu theo.`
+      );
+    } catch (err) {
+      setBannerMsg(
+        `Đã lưu đề, nhưng chưa tạo được file nghe: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
+  };
+
+  const playAudio = (url: string, ex: ExamExercise) => {
+    setActiveAudioUrl(url);
+    setActiveAudioLabel(`Bài ${ex.exerciseNumber}: ${ex.title}`);
+    setTimeout(() => {
+      audioPlayerRef.current?.play().catch(() => {});
+    }, 120);
+  };
+
+  const handleSynthesizeSingleExercise = async (targetEx: ExamExercise) => {
+    if (!activeExam || synthesizingAudio) return;
+    try {
+      const urls = await synthesizeInto(activeExam.id, [targetEx]);
+      playAudio(urls.get(targetEx.id)!, targetEx);
+      setBannerMsg(
+        `Đã tạo xong File Nghe đọc 2 lần cho Bài ${targetEx.exerciseNumber}! Đang phát tự động...`
+      );
+    } catch (err) {
+      setBannerMsg(
+        `Lỗi tạo giọng đọc: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
+
   const handleListeningAudioAction = async () => {
-    if (!activeExam) return;
-    if (synthesizingAudio) return;
+    if (!activeExam || synthesizingAudio) return;
 
     const listeningExs = activeExam.exercises.filter(
       (e) => e.part === "LISTENING"
@@ -319,54 +461,18 @@ export function ExamStudioApp() {
 
     if (targets.length === 0) return;
 
-    setSynthesizingAudio(true);
     try {
-      const updatedMap = new Map<string, string>();
-      let firstUrl = "";
-      let firstLabel = "";
-
-      for (const ex of targets) {
-        setSynthesizingExId(ex.id);
-        const { wavUrl } = await synthesizeDoubleReadExerciseWav(ex, (msg) =>
-          setBannerMsg(msg)
-        );
-        updatedMap.set(ex.id, wavUrl);
-        if (!firstUrl) {
-          firstUrl = wavUrl;
-          firstLabel = `Bài ${ex.exerciseNumber}: ${ex.title}`;
-        }
-      }
-
-      const nextExam: GeneratedExam = {
-        ...activeExam,
-        exercises: activeExam.exercises.map((e) =>
-          updatedMap.has(e.id)
-            ? { ...e, listeningAudioUrl: updatedMap.get(e.id) }
-            : e
-        ),
-      };
-      handleUpdateActiveExam(nextExam);
-      if (user) clientSaveExam(nextExam, user.id);
-
-      if (firstUrl) {
-        setActiveAudioUrl(firstUrl);
-        setActiveAudioLabel(firstLabel);
-        setBannerMsg(
-          listeningExs.length > 0
-            ? `Đã tạo hoàn tất ${targets.length} file nghe đọc 2 lần chuẩn phòng thi! Đang phát bài đầu tiên...`
-            : `Đã tạo & phát file nghe đọc 2 lần cho ${firstLabel}! (Mẹo: Chọn 'Đề Giữa Kỳ / Cuối Kỳ' bên trái nếu muốn đề có đủ 3 bài Listening riêng)`
-        );
-        setTimeout(() => {
-          audioPlayerRef.current?.play().catch(() => {});
-        }, 120);
-      }
+      const urls = await synthesizeInto(activeExam.id, targets);
+      playAudio(urls.get(targets[0].id)!, targets[0]);
+      setBannerMsg(
+        listeningExs.length > 0
+          ? `Đã tạo hoàn tất ${targets.length} file nghe đọc 2 lần chuẩn phòng thi! Đang phát bài đầu tiên...`
+          : `Đã tạo & phát file nghe đọc 2 lần cho Bài ${targets[0].exerciseNumber}: ${targets[0].title}! (Mẹo: Chọn 'Đề Giữa Kỳ / Cuối Kỳ' bên trái nếu muốn đề có đủ 3 bài Listening riêng)`
+      );
     } catch (err) {
       setBannerMsg(
         `Lỗi tạo file nghe: ${err instanceof Error ? err.message : String(err)}`
       );
-    } finally {
-      setSynthesizingAudio(false);
-      setSynthesizingExId(null);
     }
   };
 
@@ -390,7 +496,6 @@ export function ExamStudioApp() {
           })),
         };
         handleUpdateActiveExam(nextExam);
-        if (user) clientSaveExam(nextExam, user.id);
         setBannerMsg(
           `Đã vẽ xong tranh AI cho "${item.visualKey}" (${
             res.engine === "local-comfy"
@@ -496,15 +601,25 @@ export function ExamStudioApp() {
     }
   };
 
-  const openSavedDrawer = () => {
-    if (!user) return;
-    setSavedExams(clientListExams(user.id, user.role === "ADMIN"));
-    setShowSavedDrawer(true);
+  const handleOpenSaved = async (id: string) => {
+    setShowSavedDrawer(false);
+    setMobilePane("paper");
+    if (id === activeExam?.id) return;
+    try {
+      const exam = await loadFromLibrary(id);
+      if (exam) showSavedExam(exam);
+    } catch (err) {
+      console.warn("Không mở được đề", err);
+      setBannerMsg("Không mở được đề này trong kho.");
+    }
   };
 
-  const handleDeleteSaved = (id: string) => {
-    clientDeleteExam(id);
-    setSavedExams((prev) => prev.filter((e) => e.id !== id));
+  const handleDeleteSaved = async (id: string) => {
+    setLibrary((prev) => prev.filter((e) => e.exam.id !== id));
+    await deleteFromLibrary(id).catch((err) => {
+      console.warn("Không xóa được đề", err);
+      setBannerMsg("Không xóa được đề khỏi kho.");
+    });
   };
 
   const handleLogout = () => {
@@ -569,7 +684,7 @@ export function ExamStudioApp() {
         <nav className="flex items-center gap-1 shrink-0">
           {(
             [
-              ["Kho đề đã lưu", "Kho đề", FolderOpen, openSavedDrawer],
+              ["Kho đề đã lưu", "Kho đề", FolderOpen, () => setShowSavedDrawer(true)],
               [
                 "Quản trị & Nạp Ngân hàng đề",
                 "Quản trị",
@@ -969,21 +1084,30 @@ export function ExamStudioApp() {
           <div className="no-print lg:sticky lg:top-20 z-10 max-w-[860px] mx-auto mb-4 p-1.5 rounded-2xl bg-white shadow-[0_6px_24px_rgb(22_32_74/0.12)] flex flex-wrap items-center justify-between gap-1">
             <div className="flex flex-wrap items-center gap-1">
               <ToolButton
+                icon={
+                  <Star
+                    className={`w-4 h-4 ${isActiveSaved ? "fill-current" : ""}`}
+                  />
+                }
+                tone={isActiveSaved ? "sun" : "plain"}
+                pressed={isActiveSaved}
+                disabled={!activeExam || !libraryReady}
+                title={
+                  isActiveSaved
+                    ? "Đề đã nằm trong Kho đề. Bấm để bỏ lưu"
+                    : "Lưu đề và file nghe vào Kho đề"
+                }
+                onClick={handleToggleSaved}
+              >
+                {isActiveSaved ? "Đã lưu" : "Lưu đề"}
+              </ToolButton>
+              <ToolButton
                 icon={<Edit3 className="w-4 h-4" />}
                 pressed={editMode}
                 onClick={() => setEditMode(!editMode)}
               >
                 {editMode ? "Đang sửa" : "Sửa đề"}
               </ToolButton>
-              {editMode && (
-                <ToolButton
-                  icon={<Save className="w-4 h-4" />}
-                  tone="sun"
-                  onClick={handleSaveEdits}
-                >
-                  Lưu
-                </ToolButton>
-              )}
               <ToolButton
                 icon={<KeyRound className="w-4 h-4" />}
                 pressed={showAnswerKeySheet}
@@ -1134,7 +1258,7 @@ export function ExamStudioApp() {
           <div className="bg-white w-full max-w-md h-full shadow-2xl p-5 flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="font-display font-bold text-xl text-ink">
-                Kho đề đã lưu ({savedExams.length})
+                Kho đề đã lưu ({library.length})
               </h3>
               <button
                 type="button"
@@ -1145,40 +1269,61 @@ export function ExamStudioApp() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-2">
-              {savedExams.map((item) => (
-                <div
-                  key={item.id}
-                  className="py-3 flex items-center justify-between gap-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVariants([item]);
-                      setActiveVariantIdx(0);
-                      setShowSavedDrawer(false);
-                    }}
-                    className="text-left flex-1 cursor-pointer hover:text-brand"
+              {library.map(({ exam: item, audioCount }) => {
+                const isOpen = item.id === activeExam?.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={`py-3 pl-3 pr-1 flex items-center justify-between gap-2 border-l-4 ${
+                      isOpen
+                        ? "border-l-coral bg-sun/25"
+                        : "border-l-transparent"
+                    }`}
                   >
-                    <div className="text-sm font-semibold">
-                      {item.branding.examTitle} ({item.branding.variantLabel})
-                    </div>
-                    <div className="text-[13px] text-ink/65">
-                      {item.branding.examSubtitle}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteSaved(item.id)}
-                    aria-label="Xóa đề này"
-                    className="p-2.5 rounded-xl text-ink/55 hover:bg-brand-soft hover:text-coral cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-              {savedExams.length === 0 && (
+                    <button
+                      type="button"
+                      aria-current={isOpen || undefined}
+                      onClick={() => void handleOpenSaved(item.id)}
+                      className="text-left flex-1 cursor-pointer hover:text-brand"
+                    >
+                      <div className="text-sm font-semibold">
+                        {item.branding.examTitle} ({item.branding.variantLabel})
+                        {isOpen && (
+                          <span className="ml-2 px-2 py-0.5 rounded-lg bg-ink text-white text-xs whitespace-nowrap">
+                            Đang mở
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[13px] text-ink/65">
+                        {item.branding.examSubtitle}
+                      </div>
+                      <div className="mt-0.5 text-[13px] text-ink/65 flex items-center gap-1.5">
+                        {new Date(item.updatedAt).toLocaleString("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                        {audioCount > 0 && (
+                          <span className="flex items-center gap-1 font-semibold text-brand">
+                            <Volume2 className="w-3.5 h-3.5" />
+                            {audioCount} file nghe
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteSaved(item.id)}
+                      aria-label="Xóa đề này"
+                      className="p-2.5 rounded-xl text-ink/55 hover:bg-brand-soft hover:text-coral cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+              {library.length === 0 && (
                 <div className="py-12 text-center text-sm text-ink/65">
-                  Chưa có đề nào trong kho.
+                  Chưa có đề nào trong kho. Bấm nút sao “Lưu đề” trên trang đề để lưu.
                 </div>
               )}
             </div>
@@ -1189,10 +1334,7 @@ export function ExamStudioApp() {
       {showAiModal && activeExam && (
         <AiIllustrationModal
           exam={activeExam}
-          onUpdateExam={(updated) => {
-            handleUpdateActiveExam(updated);
-            if (user) clientSaveExam(updated, user.id);
-          }}
+          onUpdateExam={handleUpdateActiveExam}
           onClose={() => setShowAiModal(false)}
         />
       )}

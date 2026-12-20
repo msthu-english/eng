@@ -5,7 +5,6 @@ import type {
   AppUser,
   BookSeriesId,
   ExerciseType,
-  GeneratedExam,
   GradeLevel,
   QuestionItem,
   SystemSettings,
@@ -14,7 +13,6 @@ import type {
 
 const LS_USERS_KEY = "msthu_saas_users_v1";
 const LS_SESSION_KEY = "msthu_saas_current_user_v1";
-const LS_EXAMS_KEY = "msthu_saas_exams_v1";
 const LS_BANK_KEY = "msthu_saas_qbank_v1";
 const LS_SETTINGS_KEY = "msthu_saas_settings_v1";
 const LS_ASSETS_KEY = "msthu_saas_assets_v1";
@@ -292,34 +290,6 @@ export function clientSaveSettings(
   return merged;
 }
 
-export function clientSaveExam(
-  exam: GeneratedExam,
-  ownerId: string
-): GeneratedExam {
-  const all = readJson<GeneratedExam[]>(LS_EXAMS_KEY, []);
-  const saved: GeneratedExam = {
-    ...exam,
-    ownerId,
-    updatedAt: new Date().toISOString(),
-  };
-  const filtered = all.filter((e) => e.id !== saved.id);
-  writeJson(LS_EXAMS_KEY, [saved, ...filtered].slice(0, 60));
-  return saved;
-}
-
-export function clientListExams(ownerId: string, isAdmin: boolean): GeneratedExam[] {
-  const all = readJson<GeneratedExam[]>(LS_EXAMS_KEY, []);
-  return isAdmin ? all : all.filter((e) => e.ownerId === ownerId);
-}
-
-export function clientDeleteExam(examId: string) {
-  const all = readJson<GeneratedExam[]>(LS_EXAMS_KEY, []);
-  writeJson(
-    LS_EXAMS_KEY,
-    all.filter((e) => e.id !== examId)
-  );
-}
-
 export function clientGetCachedAsset(visualKey: string): string | null {
   const map = readJson<Record<string, string>>(LS_ASSETS_KEY, {});
   return map[visualKey] || null;
@@ -333,12 +303,10 @@ export function clientSaveCachedAsset(visualKey: string, dataUrl: string) {
 
 export function clientGetStats() {
   const users = ensureSeedUsers();
-  const exams = readJson<GeneratedExam[]>(LS_EXAMS_KEY, []);
   const bank = readJson<StoredBankEntry[]>(LS_BANK_KEY, []);
   const assets = readJson<Record<string, string>>(LS_ASSETS_KEY, {});
   return {
     usersCount: users.length,
-    examsCount: exams.length,
     bankCount: bank.length,
     assetsCount: Object.keys(assets).length,
   };
