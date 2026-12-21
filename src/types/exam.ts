@@ -166,6 +166,8 @@ export interface TheoryRowVocab {
 }
 
 export interface TheoryRowPattern {
+  /** Unit của mẫu câu, để chia bảng theo từng Unit */
+  unitTitle?: string;
   pattern: string;
   usageVi: string;
   exampleEn: string;

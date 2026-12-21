@@ -824,8 +824,18 @@ function TheoryBody({ ex, pageBreaks }: { ex: ExamExercise; pageBreaks?: string[
               </tr>
             </thead>
             <tbody>
-              {ex.theoryPatterns.map((p, i) => (
-                <tr key={i} className="border-b border-ink/12 align-top avoid-break">
+              {ex.theoryPatterns.map((p, i, all) => (
+                <React.Fragment key={i}>
+                {p.unitTitle &&
+                  new Set(all.map((x) => x.unitTitle)).size > 1 &&
+                  p.unitTitle !== all[i - 1]?.unitTitle && (
+                    <tr className="avoid-break">
+                      <td colSpan={3} className="px-3 pt-3 pb-1 font-display font-bold text-[13.5px] text-brand">
+                        {p.unitTitle}
+                      </td>
+                    </tr>
+                  )}
+                <tr className="border-b border-ink/12 align-top avoid-break">
                   <td className="px-3 py-2 font-bold text-brand">{p.pattern}</td>
                   <td className="px-3 py-2">{p.usageVi}</td>
                   <td className="px-3 py-2">
@@ -833,6 +843,7 @@ function TheoryBody({ ex, pageBreaks }: { ex: ExamExercise; pageBreaks?: string[
                     <div className="text-ink/70">{p.exampleVi}</div>
                   </td>
                 </tr>
+                </React.Fragment>
               ))}
             </tbody>
           </table>

@@ -781,8 +781,26 @@ function renderExerciseToDocxBlocks(
                   })
               ),
             }),
-            ...ex.theoryPatterns.map(
-              (p) =>
+            ...ex.theoryPatterns.flatMap((p, i, all) => [
+              ...(p.unitTitle &&
+              new Set(all.map((x) => x.unitTitle)).size > 1 &&
+              p.unitTitle !== all[i - 1]?.unitTitle
+                ? [
+                    new TableRow({
+                      children: [
+                        new TableCell({
+                          columnSpan: 3,
+                          margins: { top: 60, bottom: 40, left: 100, right: 100 },
+                          children: [
+                            new Paragraph({
+                              children: [new TextRun({ text: p.unitTitle, bold: true, size: 20, color: W.brand })],
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ]
+                : []),
                 new TableRow({
                   children: [p.pattern, p.usageVi, `${p.exampleEn}\n(${p.exampleVi})`].map(
                     (val, idx) =>
@@ -795,8 +813,8 @@ function renderExerciseToDocxBlocks(
                         ],
                       })
                   ),
-                })
-            ),
+                }),
+            ]),
           ],
         })
       );

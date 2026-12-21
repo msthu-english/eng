@@ -613,7 +613,23 @@ function buildSingleExercise(ctx: {
         meaningVi: v.meaningVi,
         visualKey: v.visualKey,
       }));
-      const theoryPatterns = poolPatterns.slice(0, Math.min(maxPats, poolPatterns.length)).map((p) => ({
+      // Mẫu câu lấy lần lượt theo từng Unit (giữ thứ tự sách), Unit nào cũng có phần của mình
+      const perUnit = Math.max(2, Math.ceil(maxPats / Math.max(1, units.length)));
+      const seenPats = new Set<string>();
+      const theoryPatterns = units
+        .flatMap((u) =>
+          u.patterns
+            .filter((p) => {
+              const k = p.pattern.toLowerCase();
+              if (seenPats.has(k)) return false;
+              seenPats.add(k);
+              return true;
+            })
+            .slice(0, perUnit)
+            .map((p) => ({ ...p, unitTitle: u.title }))
+        )
+        .map((p) => ({
+        unitTitle: p.unitTitle,
         pattern: p.pattern,
         usageVi: p.usageVi,
         exampleEn: `${p.question} — ${p.answer}`,
@@ -857,7 +873,7 @@ function buildSingleExercise(ctx: {
     case "handwriting-trace": {
       // Từ ngắn, chỉ có chữ cái, để tô được nhiều lần trên một dòng
       const writable = poolVocab.filter(
-        (v) => /^[a-z][a-z' -]*$/.test(v.word) && v.word.length <= 12
+        (v) => /^[A-Za-z][A-Za-z' -]*$/.test(v.word) && v.word.length <= 12
       );
       const chosen = pickDistinctVisualVocab(
         writable.length >= 4 ? writable : poolVocab,

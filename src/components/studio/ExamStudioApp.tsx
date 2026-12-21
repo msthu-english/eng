@@ -128,6 +128,13 @@ export function ExamStudioApp() {
   const [activeVariantIdx, setActiveVariantIdx] = useState(0);
   const [editMode, setEditMode] = useState(false);
   const [showPageGuides, setShowPageGuides] = useState(false);
+  const [showDownloadMenu, setShowDownloadMenu] = useState(false);
+  useEffect(() => {
+    if (!showDownloadMenu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setShowDownloadMenu(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showDownloadMenu]);
   const [pageMargin, setPageMargin] = useState(MARGIN_DEFAULT);
   useEffect(() => {
     const saved = Number(localStorage.getItem(MARGIN_KEY));
@@ -1205,8 +1212,8 @@ export function ExamStudioApp() {
             mobilePane === "paper" ? "block" : "hidden"
           } lg:block print:block flex-1 min-w-0 p-3 sm:p-6`}
         >
-          <div className="no-print lg:sticky lg:top-20 z-10 max-w-[860px] mx-auto mb-4 p-1.5 rounded-2xl bg-white shadow-[0_6px_24px_rgb(22_32_74/0.12)] flex flex-wrap items-center justify-between gap-1">
-            <div className="flex flex-wrap items-center gap-1">
+          <div className="no-print lg:sticky lg:top-20 z-10 max-w-[860px] mx-auto mb-4 p-1.5 rounded-2xl bg-white shadow-[0_6px_24px_rgb(22_32_74/0.12)] flex flex-wrap items-center gap-1">
+            <div className="flex items-center gap-1">
               <ToolButton
                 icon={
                   <Star
@@ -1239,6 +1246,9 @@ export function ExamStudioApp() {
               >
                 Đáp án
               </ToolButton>
+            </div>
+            <span aria-hidden className="hidden sm:block w-px h-6 bg-ink/10 mx-1" />
+            <div className="flex items-center gap-1">
               {hasListening && (
                 <ToolButton
                   icon={
@@ -1267,29 +1277,6 @@ export function ExamStudioApp() {
               >
                 {comfyRunningCount > 0 ? `Tranh AI (${comfyRunningCount})` : "Tranh AI"}
               </ToolButton>
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              <ToolButton
-                icon={<FileDown className="w-4 h-4" />}
-                disabled={exportingDocx || !activeExam}
-                onClick={handleDownloadDocx}
-              >
-                Word
-              </ToolButton>
-              <ToolButton
-                icon={
-                  exportingZip ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Archive className="w-4 h-4" />
-                  )
-                }
-                title="Tải trọn bộ: đề, đáp án và file nghe"
-                disabled={exportingZip || !activeExam}
-                onClick={handleDownloadZipBundle}
-              >
-                Trọn bộ ZIP
-              </ToolButton>
               <ToolButton
                 icon={<Ruler className="w-4 h-4" />}
                 pressed={showPageGuides}
@@ -1299,6 +1286,65 @@ export function ExamStudioApp() {
               >
                 Chia trang A4
               </ToolButton>
+            </div>
+            <div className="relative flex items-center gap-1 ml-auto">
+              <ToolButton
+                icon={
+                  exportingDocx || exportingZip ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )
+                }
+                pressed={showDownloadMenu}
+                aria-haspopup="menu"
+                aria-expanded={showDownloadMenu}
+                disabled={!activeExam || exportingDocx || exportingZip}
+                onClick={() => setShowDownloadMenu((v) => !v)}
+              >
+                Tải về
+                <ChevronDown className="w-3.5 h-3.5 -ml-1" />
+              </ToolButton>
+              {showDownloadMenu && (
+                <>
+                  <div className="fixed inset-0 z-20" onClick={() => setShowDownloadMenu(false)} />
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1.5 z-30 w-64 p-1.5 rounded-2xl bg-white shadow-[0_10px_30px_rgb(22_32_74/0.18)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowDownloadMenu(false);
+                        handleDownloadDocx();
+                      }}
+                      className="w-full flex items-start gap-3 px-3 py-2 rounded-xl text-left hover:bg-brand-soft cursor-pointer"
+                    >
+                      <FileDown className="w-4 h-4 mt-0.5 text-brand shrink-0" />
+                      <span>
+                        <span className="block text-[13px] font-semibold text-ink">File Word</span>
+                        <span className="block text-[12px] text-ink/60">Đề học sinh (.docx)</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowDownloadMenu(false);
+                        handleDownloadZipBundle();
+                      }}
+                      className="w-full flex items-start gap-3 px-3 py-2 rounded-xl text-left hover:bg-brand-soft cursor-pointer"
+                    >
+                      <Archive className="w-4 h-4 mt-0.5 text-brand shrink-0" />
+                      <span>
+                        <span className="block text-[13px] font-semibold text-ink">Trọn bộ ZIP</span>
+                        <span className="block text-[12px] text-ink/60">Đề, đáp án và file nghe</span>
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
               <ToolButton
                 icon={<Printer className="w-4 h-4" />}
                 tone="brand"
