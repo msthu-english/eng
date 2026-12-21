@@ -56,6 +56,31 @@ function uid(prefix: string): string {
     .slice(2, 7)}`;
 }
 
+const LS_REMEMBER_EMAIL_KEY = "msthu_saas_remember_email_v1";
+
+/** Phiên đăng nhập: ghi nhớ thì còn sau khi tắt trình duyệt, không thì hết khi đóng tab. */
+function readSessionId(): string | null {
+  if (typeof window === "undefined") return null;
+  return (
+    readJson<string | null>(LS_SESSION_KEY, null) ||
+    (JSON.parse(window.sessionStorage.getItem(LS_SESSION_KEY) || "null") as string | null)
+  );
+}
+
+function writeSession(userId: string | null, remember = true) {
+  if (typeof window === "undefined") return;
+  window.sessionStorage.removeItem(LS_SESSION_KEY);
+  writeJson<string | null>(LS_SESSION_KEY, null);
+  if (!userId) return;
+  if (remember) writeJson(LS_SESSION_KEY, userId);
+  else window.sessionStorage.setItem(LS_SESSION_KEY, JSON.stringify(userId));
+}
+
+/** Email đã ghi nhớ để điền sẵn lần sau (không bao giờ lưu mật khẩu). */
+export function clientRememberedEmail(): string {
+  return readJson<string>(LS_REMEMBER_EMAIL_KEY, "");
+}
+
 function readJson<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
   try {
@@ -84,7 +109,7 @@ export function ensureSeedUsers(): StoredUserRecord[] {
     {
       id: "usr-admin-msthu",
       email: "admin@msthu.edu.vn",
-      passwordPlainOrHash: "msthu123",
+      passwordPlainOrHash: "pbkdf2$120000$L9POmV+fvKn7FfWVZpikKg==$rN8GRLB1wk7FUamIsGCaH2LK5rvFr0wx1ATcz/f82PU=",
       name: "Ms Thư (Quản trị viên)",
       role: "ADMIN",
       planName: "Unlimited Admin",
@@ -98,7 +123,7 @@ export function ensureSeedUsers(): StoredUserRecord[] {
     {
       id: "usr-teacher-demo",
       email: "teacher@msthu.edu.vn",
-      passwordPlainOrHash: "teacher123",
+      passwordPlainOrHash: "pbkdf2$120000$moxSZLI/prKeXEEBPHBlqQ==$xwnFyrckP4Ja4Kz7l/Km6ImOmbQa9Ho+XHpBE8UU864=",
       name: "Cô Minh Thư (Giáo viên)",
       role: "TEACHER",
       planName: "Gói Giáo Viên Pro",
@@ -112,7 +137,7 @@ export function ensureSeedUsers(): StoredUserRecord[] {
     {
       id: "usr-trial-demo",
       email: "trial@msthu.edu.vn",
-      passwordPlainOrHash: "trial123",
+      passwordPlainOrHash: "pbkdf2$120000$8iYCD5pu4uJmOTEfPfmMnw==$EiMfo8ctFhL6otiNGppCbb2EHgrijmJIY5KbYpC/C8w=",
       name: "Giáo viên Dùng thử",
       role: "TRIAL",
       planName: "Gói Dùng Thử (10 đề)",
@@ -128,6 +153,34 @@ export function ensureSeedUsers(): StoredUserRecord[] {
   return seeded;
 }
 
+/** Mật khẩu lưu dạng băm PBKDF2, không còn chữ thô trong mã nguồn hay bộ nhớ trình duyệt. */
+async function hashPassword(password: string, saltB64?: string): Promise<string> {
+  const salt = saltB64
+    ? Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0))
+    : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: 120000 },
+    key,
+    256
+  );
+  const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+  return `pbkdf2$120000$${b64(salt)}$${b64(new Uint8Array(bits))}`;
+}
+
+async function passwordMatches(stored: string, password: string): Promise<boolean> {
+  // Tài khoản cũ còn mật khẩu thô: so thẳng, rồi đổi sang băm khi đăng nhập
+  if (!stored.startsWith("pbkdf2$")) return stored === password;
+  const [, , salt] = stored.split("$");
+  return (await hashPassword(password, salt)) === stored;
+}
+
 function stripSecret(u: StoredUserRecord): AppUser {
   const { passwordPlainOrHash: _pw, ...rest } = u;
   void _pw;
@@ -136,21 +189,22 @@ function stripSecret(u: StoredUserRecord): AppUser {
 
 export function clientGetCurrentUser(): AppUser | null {
   const users = ensureSeedUsers();
-  const activeId = readJson<string | null>(LS_SESSION_KEY, null);
+  const activeId = readSessionId();
   if (!activeId) return null;
   const found = users.find((u) => u.id === activeId && u.isActive);
   return found ? stripSecret(found) : null;
 }
 
-export function clientLogin(
+export async function clientLogin(
   email: string,
-  password: string
-): { user?: AppUser; error?: string } {
+  password: string,
+  remember = true
+): Promise<{ user?: AppUser; error?: string }> {
   const users = ensureSeedUsers();
   const found = users.find(
     (u) => u.email.toLowerCase() === email.trim().toLowerCase()
   );
-  if (!found || found.passwordPlainOrHash !== password) {
+  if (!found || !(await passwordMatches(found.passwordPlainOrHash, password))) {
     return { error: "Email hoặc mật khẩu không chính xác." };
   }
   if (!found.isActive) {
@@ -158,61 +212,48 @@ export function clientLogin(
       error: "Tài khoản này đang tạm khóa. Vui lòng liên hệ Admin Ms Thư.",
     };
   }
-  writeJson(LS_SESSION_KEY, found.id);
+  if (!found.passwordPlainOrHash.startsWith("pbkdf2$")) {
+    const hashed = await hashPassword(password);
+    writeJson(
+      LS_USERS_KEY,
+      users.map((u) => (u.id === found.id ? { ...u, passwordPlainOrHash: hashed } : u))
+    );
+  }
+  writeSession(found.id, remember);
+  writeJson(LS_REMEMBER_EMAIL_KEY, remember ? found.email : "");
   return { user: stripSecret(found) };
 }
 
-export function clientRegister(input: {
-  email: string;
-  password: string;
-  name: string;
-  schoolName?: string;
-}): { user?: AppUser; error?: string } {
-  if (input.password.trim().length < 6) {
-    return { error: "Mật khẩu cần tối thiểu 6 ký tự." };
-  }
-  const users = ensureSeedUsers();
-  if (
-    users.some((u) => u.email.toLowerCase() === input.email.trim().toLowerCase())
-  ) {
-    return { error: "Email này đã được đăng ký." };
-  }
-  const created: StoredUserRecord = {
-    id: uid("usr"),
-    email: input.email.trim().toLowerCase(),
-    passwordPlainOrHash: input.password,
-    name: input.name.trim(),
-    role: "TEACHER",
-    planName: "Gói Giáo Viên Miễn Phí",
-    monthlyQuota: 100,
-    usedThisMonth: 0,
-    defaultAuthorCredit: "Ms Thư - English",
-    defaultSchoolName: input.schoolName || "",
-    isActive: true,
-    createdAt: new Date().toISOString(),
-  };
-  const updated = [created, ...users];
-  writeJson(LS_USERS_KEY, updated);
-  writeJson(LS_SESSION_KEY, created.id);
-  return { user: stripSecret(created) };
+export function clientLogout() {
+  writeSession(null);
 }
 
-export function clientLogout() {
-  writeJson<string | null>(LS_SESSION_KEY, null);
+/** Tài khoản admin đang đăng nhập (null nếu không phải admin). */
+function currentAdmin(users: StoredUserRecord[]): StoredUserRecord | null {
+  const sessionId = readSessionId();
+  const me = users.find((u) => u.id === sessionId && u.isActive);
+  return me?.role === "ADMIN" ? me : null;
 }
 
 export function clientListUsers(): AppUser[] {
+  if (!currentAdmin(ensureSeedUsers())) return [];
   return ensureSeedUsers().map(stripSecret);
 }
 
-export function clientAdminCreateUser(input: {
+export async function clientAdminCreateUser(input: {
   email: string;
   password: string;
   name: string;
   role: UserRole;
   monthlyQuota: number;
-}): { user?: AppUser; error?: string } {
+}): Promise<{ user?: AppUser; error?: string }> {
   const users = ensureSeedUsers();
+  if (!currentAdmin(users)) {
+    return { error: "Chỉ tài khoản quản trị mới tạo được tài khoản." };
+  }
+  if (input.password.trim().length < 6) {
+    return { error: "Mật khẩu cần tối thiểu 6 ký tự." };
+  }
   if (
     users.some((u) => u.email.toLowerCase() === input.email.trim().toLowerCase())
   ) {
@@ -221,7 +262,7 @@ export function clientAdminCreateUser(input: {
   const created: StoredUserRecord = {
     id: uid("usr"),
     email: input.email.trim().toLowerCase(),
-    passwordPlainOrHash: input.password || "teacher123",
+    passwordPlainOrHash: await hashPassword(input.password),
     name: input.name.trim(),
     role: input.role,
     planName:
@@ -250,6 +291,7 @@ export function clientAdminPatchUser(
   }>
 ): AppUser | null {
   const users = ensureSeedUsers();
+  if (!currentAdmin(users)) return null;
   let updatedTarget: StoredUserRecord | null = null;
   const next = users.map((u) => {
     if (u.id !== userId) return u;
@@ -263,6 +305,29 @@ export function clientAdminPatchUser(
   });
   writeJson(LS_USERS_KEY, next);
   return updatedTarget ? stripSecret(updatedTarget) : null;
+}
+
+/** Chỉ tài khoản admin đang đăng nhập mới đổi được mật khẩu, của mình hay của người khác. */
+export async function clientAdminSetPassword(
+  userId: string,
+  newPassword: string
+): Promise<{ ok?: true; error?: string }> {
+  const users = ensureSeedUsers();
+  if (!currentAdmin(users)) {
+    return { error: "Chỉ tài khoản quản trị mới đổi được mật khẩu." };
+  }
+  if (newPassword.trim().length < 6) {
+    return { error: "Mật khẩu mới cần tối thiểu 6 ký tự." };
+  }
+  if (!users.some((u) => u.id === userId)) {
+    return { error: "Không tìm thấy tài khoản." };
+  }
+  const hashed = await hashPassword(newPassword);
+  writeJson(
+    LS_USERS_KEY,
+    users.map((u) => (u.id === userId ? { ...u, passwordPlainOrHash: hashed } : u))
+  );
+  return { ok: true };
 }
 
 export function clientIncrementQuota(userId: string, count: number) {

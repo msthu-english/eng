@@ -1,4 +1,5 @@
-import type { QuestionItem } from "@/types/exam";
+import { BOOK_SERIES_LIST } from "@/lib/curriculum";
+import type { ExamExercise, QuestionItem } from "@/types/exam";
 
 export type VoiceRole = NonNullable<QuestionItem["speakerVoice"]>;
 
@@ -27,4 +28,73 @@ export function voiceClipPath(role: VoiceRole, text: string): string {
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "");
   return `${role}/${slug}.mp3`;
+}
+
+export interface ScriptTurn {
+  role: VoiceRole;
+  text: string;
+}
+
+/** Một câu của bài nghe: số câu do người dẫn đọc, rồi lượt lời của từng nhân vật. */
+export interface ScriptItem {
+  number: number;
+  turns: ScriptTurn[];
+}
+
+const GENDER_ROLE = { boy: "boy", girl: "girl", adult_female: "woman", adult_male: "man" } as const;
+
+/** Giọng theo tên nhân vật trong sách; người lớn đọc giọng người lớn. */
+export function roleForSpeaker(name: string, fallback: VoiceRole): VoiceRole {
+  if (/^(ms|mrs|miss|mother|mum|mom|grandma)\b/i.test(name)) return "woman";
+  if (/^(mr|father|dad|grandpa)\b/i.test(name)) return "man";
+  for (const book of BOOK_SERIES_LIST) {
+    const c = book.characters.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (c) return GENDER_ROLE[c.gender];
+  }
+  return fallback;
+}
+
+/** Hai người trong hội thoại luôn khác giọng. */
+export function dialogueRoles(nameA: string, nameB: string): [VoiceRole, VoiceRole] {
+  const a = roleForSpeaker(nameA, "boy");
+  let b = roleForSpeaker(nameB, a === "girl" ? "boy" : "girl");
+  if (b === a) b = a === "girl" || a === "woman" ? "boy" : "girl";
+  return [a, b];
+}
+
+/** Toàn bộ lời đọc của một bài: đủ mọi câu, mỗi lượt lời một giọng. */
+export function buildListeningScript(exercise: ExamExercise): ScriptItem[] {
+  if (exercise.type === "dialogue-complete") {
+    const [roleA, roleB] = dialogueRoles(
+      exercise.dialogueSpeakerA || "Nam",
+      exercise.dialogueSpeakerB || "Mai"
+    );
+    const speech = (line: string, answer: string) =>
+      line
+        .replace(/^[^:]{1,20}:\s*/, "")
+        .replace(/\(\d+\)\s*_{2,}/g, answer)
+        .replace(/_{2,}/g, answer)
+        .trim();
+    return exercise.items.map((it) => ({
+      number: it.number,
+      turns: [
+        { role: roleA, text: speech(it.prompt, it.answer) },
+        { role: roleB, text: speech(it.subPrompt || "", it.answer) },
+      ].filter((t) => t.text),
+    }));
+  }
+  return exercise.items.map((it) => {
+    const line = it.listeningScriptLine || it.prompt.replace(/_{2,}/g, it.answer);
+    // Lời có gạch đầu dòng là hội thoại hai người
+    const parts = line.split(/\s*[—–]\s+/).map((p) => p.trim()).filter(Boolean);
+    const role = it.speakerVoice || "girl";
+    if (parts.length >= 2) {
+      const other: VoiceRole = role === "girl" || role === "woman" ? "boy" : "girl";
+      return {
+        number: it.number,
+        turns: parts.map((text, i) => ({ role: i % 2 ? other : role, text })),
+      };
+    }
+    return { number: it.number, turns: [{ role, text: line }] };
+  });
 }

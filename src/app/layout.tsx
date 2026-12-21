@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
-import { Baloo_2, Be_Vietnam_Pro } from "next/font/google";
+import { Andika, Baloo_2, Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 
 const baloo = Baloo_2({
   subsets: ["latin", "vietnamese"],
   weight: ["700", "800"],
   variable: "--font-baloo",
+});
+// Phông chữ tập viết cho phiếu luyện viết (chữ a, g một tầng như vở học sinh)
+const andika = Andika({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400"],
+  variable: "--font-andika",
 });
 const vietnam = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
@@ -25,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi" className={`${baloo.variable} ${vietnam.variable}`}>
+    <html lang="vi" className={`${baloo.variable} ${vietnam.variable} ${andika.variable}`}>
       <body className="antialiased selection:bg-sun selection:text-ink">
         {children}
       </body>

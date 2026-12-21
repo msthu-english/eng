@@ -1,4 +1,4 @@
-import type { GradeLevel, VocabItem } from "@/types/exam";
+import type { GradeLevel, SentencePattern, VocabItem } from "@/types/exam";
 
 /** Câu mẫu cho từ vựng. Mọi câu phải chứa nguyên văn từ đó (để đục chỗ trống). */
 
@@ -359,12 +359,39 @@ export function makeNarrativeSentenceForVocab(
 }
 
 /** Cặp câu Việt - Anh cho bài dịch; null nếu từ này không ghép được câu khớp nghĩa. */
+/**
+ * Nghĩa tiếng Việt gọn cho câu dịch: nghĩa ghi "tô màu / vẽ màu nước" thì chỉ lấy một,
+ * bỏ phần trong ngoặc, và tránh nghĩa trùng với từ khác trong bài.
+ */
+const MEANING_OVERRIDES: Record<string, string> = { painting: "vẽ tranh" };
+
+export function shortMeaningVi(v: VocabItem, taken: Set<string> = new Set()): string {
+  const override = MEANING_OVERRIDES[v.word.toLowerCase()];
+  if (override) return override;
+  const options = v.meaningVi
+    .replace(/\([^)]*\)/g, "")
+    .replace(/^đang\s+/i, "")
+    .split(/\s*[\/;]\s*/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  // "anh / em trai", "chị / em gái": chữ cuối dùng chung cho mọi lựa chọn
+  const last = options[options.length - 1]?.split(/\s+/) ?? [];
+  const shared =
+    options.length > 1 && last.length > 1 && options.slice(0, -1).every((o) => !o.includes(" "))
+      ? last[last.length - 1]
+      : "";
+  const full = options.map((o, i) => (shared && i < options.length - 1 ? `${o} ${shared}` : o));
+  return full.find((x) => !taken.has(x.toLowerCase())) || full[0] || v.meaningVi;
+}
+
 export function makeAlignedViEnPair(
   v: VocabItem,
-  grade: GradeLevel
+  grade: GradeLevel,
+  taken?: Set<string>
 ): { vi: string; en: string } | null {
   const w = v.word;
   if (fixedSentence(v)) return null;
+  v = { ...v, meaningVi: shortMeaningVi(v, taken) };
   switch (v.category) {
     case "hobbies_sports":
       return {
@@ -382,7 +409,7 @@ export function makeAlignedViEnPair(
     case "weather":
       return /^(spring|summer|autumn|winter|fall)$/i.test(w)
         ? null
-        : { vi: `Hôm nay trời ${v.meaningVi}.`, en: `It is ${w} today.` };
+        : { vi: `Hôm nay trời ${v.meaningVi.replace(/^trời\s+/i, "")}.`, en: `It is ${w} today.` };
     case "animals":
       return { vi: `Mình nhìn thấy ${v.meaningVi}.`, en: `I can see ${withArticle(w)}.` };
     case "colours":
@@ -395,4 +422,96 @@ export function makeAlignedViEnPair(
         ? { vi: `Đây là ${v.meaningVi}.`, en: `This is ${withArticle(w)}.` }
         : { vi: `Mình có ${v.meaningVi}.`, en: `I have ${withArticle(w)}.` };
   }
+}
+
+function hasWord(sentence: string, word: string): boolean {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(sentence);
+}
+
+/** Thay từ vựng trong mẫu câu bằng từ khác cùng nhóm (lần thứ n), để các câu trong bài không lặp lại. */
+const SWAPPABLE = new Set<VocabItem["category"]>([
+  "animals",
+  "food_drink",
+  "toys",
+  "clothes",
+  "colours",
+  "school_things",
+  "jobs",
+]);
+const SINGLE_WORD = /^[a-z]+$/;
+
+/** Từ chỉ được thay khi đứng sau mạo từ / tính từ sở hữu, trong câu số ít, không chỉ vị trí hay so sánh nhất. */
+function swappableIn(line: string, word: string, definiteOnly: boolean): boolean {
+  if (!hasWord(line, word)) return true;
+  if (/\b(open|close|doing|a little|a lot)\b/i.test(line)) return false;
+  if (/\b(these|those|they|they're|are|many|much|some of|est)\b/i.test(line)) return false;
+  if (/\b\w+est\b/i.test(line)) return false;
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const before = new RegExp(`(\\w+)\\s+(\\w+\\s+)?${escaped}(?!\\w)`, "i").exec(line);
+  if (!before) return false;
+  const det = before[2] ? before[2].trim().toLowerCase() : before[1].toLowerCase();
+  const det2 = before[1].toLowerCase();
+  // Đồ ăn: "a juice", "some apple" sai, nên chỉ thay sau "the" / tính từ sở hữu
+  const DET = definiteOnly ? /^(the|my|your|his|her|our)$/ : /^(the|a|an|some|my|your|his|her|our)$/;
+  if (!DET.test(det) && !DET.test(det2)) return false;
+  return !/\b(in|on|under|behind|between|near|at|by|next to|in front of)\s+(the|a|an|my|your|his|her|our)\s+(\w+\s+)?$/i.test(
+    line.slice(0, before.index + before[0].length - word.length)
+  );
+}
+
+export function varyPattern(p: SentencePattern, vocab: VocabItem[], n: number): SentencePattern | null {
+  if (n <= 0) return p;
+  const text = `${p.question} ${p.answer}`;
+  const found = [...vocab]
+    .sort((a, b) => b.word.length - a.word.length)
+    .find((v) => hasWord(text, v.word));
+  if (!found || !SWAPPABLE.has(found.category) || !SINGLE_WORD.test(found.word)) return null;
+  const definiteOnly = found.category === "food_drink";
+  if (!swappableIn(p.question, found.word, definiteOnly) || !swappableIn(p.answer, found.word, definiteOnly)) return null;
+  const alts = vocab.filter(
+    (v) =>
+      v.category === found.category &&
+      SINGLE_WORD.test(v.word) &&
+      !/s$/.test(v.word) === !/s$/.test(found.word) &&
+      v.word.toLowerCase() !== found.word.toLowerCase() &&
+      !hasWord(v.word, found.word) &&
+      !hasWord(found.word, v.word) &&
+      !hasWord(text, v.word)
+  );
+  if (alts.length === 0 || n > alts.length) return null;
+  const to = alts[n - 1].word;
+  const swap = (line: string) => {
+    const escaped = found.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return line
+      .replace(new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "gi"), (m) =>
+        m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase()
+          ? to[0].toUpperCase() + to.slice(1)
+          : to
+      )
+      .replace(/\b([Aa])n? (\w)/g, (m, a: string, c: string) =>
+        m.split(" ")[0].length <= 2 && /^an?$/i.test(m.split(" ")[0])
+          ? `${a}${/[aeiou]/i.test(c) ? "n" : ""} ${c}`
+          : m
+      );
+  };
+  return { ...p, question: swap(p.question), answer: swap(p.answer), exampleVi: "" };
+}
+
+/** Mẫu câu cho n câu hỏi: đi hết các mẫu gốc rồi mới dùng bản thay từ, không câu nào trùng. */
+export function variedPatterns(pats: SentencePattern[], vocab: VocabItem[], count: number): SentencePattern[] {
+  const out: SentencePattern[] = [];
+  const seen = new Set<string>();
+  for (let round = 0; out.length < count && round <= vocab.length; round++) {
+    for (const p of pats) {
+      if (out.length >= count) break;
+      const v = varyPattern(p, vocab, round);
+      if (!v) continue;
+      const k = `${v.question}|${v.answer}`.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(v);
+    }
+  }
+  return out;
 }

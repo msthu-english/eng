@@ -27,6 +27,10 @@ import type {
   QuestionItem,
   SpeechBubbleVisual,
 } from "@/types/exam";
+import { getExamTheme } from "@/lib/exam-themes";
+
+/** Màu của mẫu đề đang xuất; đặt ở đầu mỗi lần xuất file. */
+let W = getExamTheme().word;
 
 function base64ToBytes(b64: string): Uint8Array {
   if (typeof atob === "function") {
@@ -324,8 +328,10 @@ const THIN_BORDER = {
  * with embedded illustrations, tables, writing lines, and "Ms Thư - English" corner attribution.
  */
 export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
+  W = getExamTheme(exam.theme).word;
   const credit = exam.branding.authorCredit || "Ms Thư - English";
   const preloadedPngs = await preloadExamWebpPngMap(exam);
+  if (exam.examType === "handwriting") return buildHandwritingDocx(exam, preloadedPngs);
   const children: (Paragraph | Table)[] = [];
 
   // Top Header Box (School + Exam Title + Corner Credit + Student Info + Score Box)
@@ -348,7 +354,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                             text: exam.branding.schoolName.toUpperCase(),
                             bold: true,
                             size: 20,
-                            color: "2340C7",
+                            color: W.brand,
                           }),
                         ],
                       }),
@@ -360,7 +366,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                       text: `${exam.branding.examTitle} (${exam.branding.variantLabel})`,
                       bold: true,
                       size: 28,
-                      color: "D93A26",
+                      color: W.accent,
                     }),
                   ],
                 }),
@@ -383,7 +389,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                             italics: true,
                             bold: true,
                             size: 18,
-                            color: "2340C7",
+                            color: W.brand,
                           }),
                         ],
                       }),
@@ -394,7 +400,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
             new TableCell({
               width: { size: 34, type: WidthType.PERCENTAGE },
               margins: { top: 100, bottom: 100, left: 140, right: 140 },
-              shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
+              shading: { type: ShadingType.CLEAR, fill: W.soft },
               children: [
                 new Paragraph({
                   children: [
@@ -419,7 +425,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                             text: `Score: ......... / ${exam.branding.totalScore}`,
                             bold: true,
                             size: 20,
-                            color: "D93A26",
+                            color: W.accent,
                           }),
                         ],
                       }),
@@ -450,7 +456,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
       children.push(
         new Paragraph({
           spacing: { before: 160, after: 100 },
-          shading: { type: ShadingType.CLEAR, fill: "FFC93C" },
+          shading: { type: ShadingType.CLEAR, fill: W.band },
           children: [
             new TextRun({
               text: `  ${partLabel}  `,
@@ -539,6 +545,142 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
   return Packer.toBlob(doc);
 }
 
+/** Số lần chép trên một dòng theo độ dài từ, để chữ không dính nhau. */
+export function handwritingCopies(word: string): number {
+  return Math.max(2, Math.min(6, Math.floor(30 / (word.length + 1.4))));
+}
+
+/** Phiếu luyện viết lớp 1–2 bản Word: tranh, từ in đậm, dòng chữ mờ để tô. */
+async function buildHandwritingDocx(
+  exam: GeneratedExam,
+  preloadedPngs: Map<string, Uint8Array>
+): Promise<Blob> {
+  const credit = exam.branding.authorCredit || "Ms Thư - English";
+  const theme = getExamTheme(exam.theme);
+  const ex = exam.exercises.find((e) => e.type === "handwriting-trace");
+  const font = "Comic Sans MS";
+  const line = (style: (typeof BorderStyle)[keyof typeof BorderStyle], color: string) => ({
+    style,
+    size: 6,
+    color,
+    space: 1,
+  });
+  const children: (Paragraph | Table)[] = [
+    new Paragraph({
+      shading: { type: ShadingType.CLEAR, fill: W.bandSoft },
+      spacing: { after: 40 },
+      children: [new TextRun({ text: exam.branding.examTitle, bold: true, size: 36, color: "16204A" })],
+    }),
+    new Paragraph({
+      shading: { type: ShadingType.CLEAR, fill: W.bandSoft },
+      spacing: { after: 120 },
+      children: [new TextRun({ text: exam.branding.examSubtitle, size: 22 })],
+    }),
+    new Paragraph({
+      spacing: { after: 160 },
+      children: [
+        new TextRun({ text: "Full name: ....................................................    ", size: 22 }),
+        new TextRun({ text: "Class: ................", size: 22 }),
+      ],
+    }),
+  ];
+  children.push(...handwritingDocxRows(ex, theme.badges, preloadedPngs));
+
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      shading: { type: ShadingType.CLEAR, fill: W.bandSoft },
+      spacing: { before: 120 },
+      children: [new TextRun({ text: "★  Keep practicing! Bạn nhỏ chăm ngoan!  ★", bold: true, size: 24 })],
+    })
+  );
+  const doc = new Document({
+    sections: [
+      {
+        properties: { page: { margin: { top: 600, bottom: 600, left: 720, right: 720 } } },
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [new TextRun({ text: credit, bold: true, size: 18, color: W.brand })],
+              }),
+            ],
+          }),
+        },
+        children,
+      },
+    ],
+  });
+  return Packer.toBlob(doc);
+}
+
+/** Các dòng tập viết bản Word: tranh, từ in đậm, chữ mẫu đậm rồi chữ mờ để tô. */
+function handwritingDocxRows(
+  ex: ExamExercise | undefined,
+  badges: string[],
+  preloadedPngs?: Map<string, Uint8Array>
+): (Paragraph | Table)[] {
+  const children: (Paragraph | Table)[] = [];
+  const theme = { badges };
+  const font = "Comic Sans MS";
+  const line = (style: (typeof BorderStyle)[keyof typeof BorderStyle], color: string) => ({
+    style,
+    size: 6,
+    color,
+    space: 1,
+  });
+  (ex?.items || []).forEach((it, i) => {
+    const color = theme.badges[i % theme.badges.length].replace("#", "");
+    const border = { style: BorderStyle.SINGLE, size: 12, color };
+    const img = buildItemImageRun(it, 76, 76, preloadedPngs);
+    const copies = handwritingCopies(it.prompt);
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: { top: border, bottom: border, left: border, right: border },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                width: { size: 17, type: WidthType.PERCENTAGE },
+                margins: { top: 80, bottom: 80, left: 80, right: 80 },
+                children: [new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [img] : [] })],
+              }),
+              new TableCell({
+                width: { size: 83, type: WidthType.PERCENTAGE },
+                margins: { top: 80, bottom: 120, left: 160, right: 160 },
+                children: [
+                  new Paragraph({
+                    spacing: { after: 60 },
+                    children: [new TextRun({ text: it.prompt, bold: true, size: 40, font })],
+                  }),
+                  new Paragraph({
+                    border: {
+                      top: line(BorderStyle.SINGLE, "CBD5E1"),
+                      bottom: line(BorderStyle.SINGLE, "64748B"),
+                    },
+                    children: Array.from({ length: copies }, (_, k) =>
+                      new TextRun({
+                        text: k ? `   ${it.prompt}` : it.prompt,
+                        size: 48,
+                        font,
+                        color: k ? "B8BEC8" : "334155",
+                      })
+                    ),
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+      new Paragraph({ spacing: { after: 80 }, children: [] })
+    );
+  });
+  return children;
+}
+
 function renderExerciseToDocxBlocks(
   ex: ExamExercise,
   preloadedPngs?: Map<string, Uint8Array>
@@ -553,7 +695,7 @@ function renderExerciseToDocxBlocks(
           text: `Exercise ${ex.exerciseNumber}. ${ex.title} `,
           bold: true,
           size: 22,
-          color: "2340C7",
+          color: W.brand,
         }),
         new TextRun({
           text: ex.instruction,
@@ -582,7 +724,7 @@ function renderExerciseToDocxBlocks(
                 (h, idx) =>
                   new TableCell({
                     width: { size: idx === 0 ? 12 : 44, type: WidthType.PERCENTAGE },
-                    shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
+                    shading: { type: ShadingType.CLEAR, fill: W.soft },
                     margins: { top: 60, bottom: 60, left: 100, right: 100 },
                     children: [
                       new Paragraph({
@@ -629,7 +771,7 @@ function renderExerciseToDocxBlocks(
               children: ["Mẫu câu", "Cách dùng", "Ví dụ minh họa"].map(
                 (h) =>
                   new TableCell({
-                    shading: { type: ShadingType.CLEAR, fill: "FFE9B0" },
+                    shading: { type: ShadingType.CLEAR, fill: W.bandSoft },
                     margins: { top: 60, bottom: 60, left: 100, right: 100 },
                     children: [
                       new Paragraph({
@@ -672,7 +814,7 @@ function renderExerciseToDocxBlocks(
           new TableRow({
             children: [
               new TableCell({
-                shading: { type: ShadingType.CLEAR, fill: "FFE9B0" },
+                shading: { type: ShadingType.CLEAR, fill: W.bandSoft },
                 margins: { top: 80, bottom: 80, left: 140, right: 140 },
                 children: [
                   new Paragraph({
@@ -707,7 +849,7 @@ function renderExerciseToDocxBlocks(
           new TableRow({
             children: [
               new TableCell({
-                shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
+                shading: { type: ShadingType.CLEAR, fill: W.soft },
                 margins: { top: 100, bottom: 100, left: 160, right: 160 },
                 children: [
                   new Paragraph({
@@ -814,7 +956,7 @@ function renderExerciseToDocxBlocks(
               (c) =>
                 new TableCell({
                   width: { size: Math.floor(100 / colCount), type: WidthType.PERCENTAGE },
-                  shading: { type: ShadingType.CLEAR, fill: "ECEFFD" },
+                  shading: { type: ShadingType.CLEAR, fill: W.soft },
                   margins: { top: 70, bottom: 70, left: 100, right: 100 },
                   children: [
                     new Paragraph({
@@ -909,7 +1051,7 @@ function renderExerciseToDocxBlocks(
               (col) =>
                 new TableCell({
                   width: { size: col.w, type: WidthType.PERCENTAGE },
-                  shading: { type: ShadingType.CLEAR, fill: "FFC93C" },
+                  shading: { type: ShadingType.CLEAR, fill: W.band },
                   margins: { top: 70, bottom: 70, left: 100, right: 100 },
                   children: [
                     new Paragraph({
@@ -1055,7 +1197,7 @@ function renderExerciseToDocxBlocks(
               text: `${letters[idx]}. `,
               bold: true,
               size: 20,
-              color: "2340C7",
+              color: W.brand,
             }),
             new TextRun({
               text: `${opt}        `,
@@ -1090,6 +1232,7 @@ function renderExerciseToDocxBlocks(
  * Exports Teacher's Listening Script & Complete Answer Key as an editable .docx
  */
 export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
+  W = getExamTheme(exam.theme).word;
   const credit = exam.branding.authorCredit || "Ms Thư - English";
   const children: (Paragraph | Table)[] = [
     new Paragraph({
@@ -1098,7 +1241,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
           text: `LISTENING SCRIPT & ANSWER KEY — ${exam.branding.examTitle} (${exam.branding.variantLabel})`,
           bold: true,
           size: 26,
-          color: "D93A26",
+          color: W.accent,
         }),
       ],
     }),
@@ -1110,7 +1253,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
           italics: true,
           bold: true,
           size: 20,
-          color: "2340C7",
+          color: W.brand,
         }),
       ],
     }),
@@ -1121,7 +1264,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
     children.push(
       new Paragraph({
         spacing: { before: 120, after: 80 },
-        shading: { type: ShadingType.CLEAR, fill: "FFC93C" },
+        shading: { type: ShadingType.CLEAR, fill: W.band },
         children: [
           new TextRun({
             text: "  PART I. LISTENING TAPESCRIPT (Read each part twice, slowly and clearly)  ",
@@ -1141,7 +1284,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
               text: `Exercise ${ex.exerciseNumber}: ${ex.title}`,
               bold: true,
               size: 20,
-              color: "2340C7",
+              color: W.brand,
             }),
           ],
         })

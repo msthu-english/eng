@@ -17,6 +17,7 @@ import {
   Loader2,
   LogOut,
   Printer,
+  Ruler,
   Settings,
   Sparkles,
   Star,
@@ -25,10 +26,12 @@ import {
   X,
 } from "lucide-react";
 import { A4ExamPaper } from "@/components/exam/A4ExamPaper";
+import { PageGuides } from "@/components/exam/PageGuides";
 import { AdminModal } from "@/components/studio/AdminModal";
 import { AiIllustrationModal } from "@/components/studio/AiIllustrationModal";
 import { AuthScreen } from "@/components/studio/AuthScreen";
 import { fieldClass, Segmented, ToolButton } from "@/components/studio/ui";
+import { DEFAULT_THEME, EXAM_THEMES, getExamTheme } from "@/lib/exam-themes";
 import {
   buildBrowserExamZipBlob,
   renderAiIllustrationDetailed,
@@ -79,7 +82,11 @@ import type {
   Semester,
 } from "@/types/exam";
 
-const LOCKED_THEME: ExamThemeId = "vibrant-cards";
+const THEME_KEY = "msthu_exam_theme_v1";
+const MARGIN_KEY = "msthu_page_margin_v1";
+const MARGIN_MIN = 4;
+const MARGIN_MAX = 20;
+const MARGIN_DEFAULT = 8;
 
 export function ExamStudioApp() {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -107,6 +114,10 @@ export function ExamStudioApp() {
     getPresetExercises(3, "unit-15m")
   );
   const [showMatrixPicker, setShowMatrixPicker] = useState(false);
+  const [paperTheme, setPaperTheme] = useState<ExamThemeId>(DEFAULT_THEME);
+  useEffect(() => {
+    setPaperTheme(getExamTheme(localStorage.getItem(THEME_KEY) || undefined).id);
+  }, []);
   const [variantCount, setVariantCount] = useState<number>(1);
 
   const [authorCredit, setAuthorCredit] = useState("Ms Thư - English");
@@ -116,6 +127,17 @@ export function ExamStudioApp() {
   const [variants, setVariants] = useState<GeneratedExam[]>([]);
   const [activeVariantIdx, setActiveVariantIdx] = useState(0);
   const [editMode, setEditMode] = useState(false);
+  const [showPageGuides, setShowPageGuides] = useState(false);
+  const [pageMargin, setPageMargin] = useState(MARGIN_DEFAULT);
+  useEffect(() => {
+    const saved = Number(localStorage.getItem(MARGIN_KEY));
+    if (saved >= MARGIN_MIN && saved <= MARGIN_MAX) setPageMargin(saved);
+  }, []);
+  const handlePageMargin = (mm: number) => {
+    const v = Math.min(MARGIN_MAX, Math.max(MARGIN_MIN, Math.round(mm)));
+    setPageMargin(v);
+    localStorage.setItem(MARGIN_KEY, String(v));
+  };
   const [showAnswerKeySheet, setShowAnswerKeySheet] = useState(true);
 
   const [generating, setGenerating] = useState(false);
@@ -170,8 +192,10 @@ export function ExamStudioApp() {
 
   const handleExamTypeOrGradeChange = (
     nextGrade: GradeLevel,
-    nextType: ExamType
+    requestedType: ExamType
   ) => {
+    const nextType: ExamType =
+      requestedType === "handwriting" && nextGrade > 2 ? "unit-15m" : requestedType;
     setGrade(nextGrade);
     setExamType(nextType);
     setExerciseTypes(getPresetExercises(nextGrade, nextType));
@@ -216,7 +240,7 @@ export function ExamStudioApp() {
           units,
           examType,
           reviewDensity,
-          theme: LOCKED_THEME,
+          theme: paperTheme,
           exerciseTypes,
           variantIndex: v,
           brandingOverrides: {
@@ -316,6 +340,22 @@ export function ExamStudioApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraryReady, availableUnits.length]);
 
+  // Đổi mã đề hoặc mở đề khác: thanh phát chỉ phát bài nghe của đề đang xem
+  const activeExamId = activeExam?.id;
+  const activeExamIdRef = useRef(activeExamId);
+  activeExamIdRef.current = activeExamId;
+  useEffect(() => {
+    const exam = variants.find((v) => v.id === activeExamId);
+    const withAudio = exam?.exercises.find(
+      (e) => e.part === "LISTENING" && e.listeningAudioUrl
+    );
+    setActiveAudioUrl(withAudio?.listeningAudioUrl || "");
+    setActiveAudioLabel(
+      withAudio ? `Bài ${withAudio.exerciseNumber}: ${withAudio.title}` : ""
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeExamId]);
+
   const isActiveSaved = library.some((e) => e.exam.id === activeExam?.id);
 
   useEffect(() => {
@@ -355,6 +395,12 @@ export function ExamStudioApp() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variants, library]);
+
+  const handleChooseTheme = (id: ExamThemeId) => {
+    setPaperTheme(id);
+    localStorage.setItem(THEME_KEY, id);
+    setVariants((prev) => prev.map((v) => (v.theme === id ? v : { ...v, theme: id })));
+  };
 
   const handleUpdateActiveExam = (updated: GeneratedExam) => {
     setVariants((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
@@ -417,10 +463,10 @@ export function ExamStudioApp() {
     }
     try {
       const urls = await synthesizeInto(activeExam.id, missing);
-      setActiveAudioUrl(urls.get(missing[0].id) || "");
-      setActiveAudioLabel(
-        `Bài ${missing[0].exerciseNumber}: ${missing[0].title}`
-      );
+      if (activeExamIdRef.current === activeExam.id) {
+        setActiveAudioUrl(urls.get(missing[0].id) || "");
+        setActiveAudioLabel(`Bài ${missing[0].exerciseNumber}: ${missing[0].title}`);
+      }
       setBannerMsg(
         `Đã lưu đề và ${missing.length} file nghe vào Kho đề. Các chỉnh sửa sau này tự lưu theo.`
       );
@@ -433,7 +479,9 @@ export function ExamStudioApp() {
     }
   };
 
-  const playAudio = (url: string, ex: ExamExercise) => {
+  const playAudio = (examId: string, url: string, ex: ExamExercise) => {
+    // Tạo xong mà người dùng đã chuyển sang đề khác thì không phát
+    if (activeExamIdRef.current !== examId) return;
     setActiveAudioUrl(url);
     setActiveAudioLabel(`Bài ${ex.exerciseNumber}: ${ex.title}`);
     setTimeout(() => {
@@ -445,7 +493,7 @@ export function ExamStudioApp() {
     if (!activeExam || synthesizingAudio) return;
     try {
       const urls = await synthesizeInto(activeExam.id, [targetEx]);
-      playAudio(urls.get(targetEx.id)!, targetEx);
+      playAudio(activeExam.id, urls.get(targetEx.id)!, targetEx);
       setBannerMsg(
         `Đã tạo xong File Nghe đọc 2 lần cho Bài ${targetEx.exerciseNumber}! Đang phát tự động...`
       );
@@ -464,7 +512,7 @@ export function ExamStudioApp() {
 
     try {
       const urls = await synthesizeInto(activeExam.id, targets);
-      playAudio(urls.get(targets[0].id)!, targets[0]);
+      playAudio(activeExam.id, urls.get(targets[0].id)!, targets[0]);
       setBannerMsg(
         `Đã tạo hoàn tất ${targets.length} file nghe đọc 2 lần chuẩn phòng thi! Đang phát bài đầu tiên...`
       );
@@ -702,12 +750,16 @@ export function ExamStudioApp() {
           {(
             [
               ["Kho đề đã lưu", "Kho đề", FolderOpen, () => setShowSavedDrawer(true)],
-              [
-                "Quản trị & Nạp Ngân hàng đề",
-                "Quản trị",
-                Settings,
-                () => setShowAdminModal(true),
-              ],
+              ...(user.role === "ADMIN"
+                ? ([
+                    [
+                      "Quản trị & Nạp Ngân hàng đề",
+                      "Quản trị",
+                      Settings,
+                      () => setShowAdminModal(true),
+                    ],
+                  ] as const)
+                : []),
               ["Đăng xuất", "Đăng xuất", LogOut, handleLogout],
             ] as const
           ).map(([title, text, Icon, onClick]) => (
@@ -809,6 +861,9 @@ export function ExamStudioApp() {
                   ["midterm", "Giữa học kỳ", "Đề kiểm tra"],
                   ["final", "Cuối học kỳ", "Đủ 4 kỹ năng"],
                   ["review-outline", "Đề cương", "Ôn tập"],
+                  ...(grade <= 2
+                    ? ([["handwriting", "Luyện viết", "Tô chữ, lớp 1–2"]] as const)
+                    : []),
                 ] as [ExamType, string, string][]
               ).map(([tId, label, note]) => (
                 <button
@@ -846,6 +901,47 @@ export function ExamStudioApp() {
                 value={reviewDensity}
                 onChange={setReviewDensity}
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-semibold">Mẫu đề</div>
+              <div role="radiogroup" aria-label="Mẫu đề" className="grid grid-cols-2 gap-1.5">
+                {EXAM_THEMES.map((t) => {
+                  const on = (activeExam?.theme ?? paperTheme) === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => handleChooseTheme(t.id)}
+                      className={`text-left p-2 rounded-xl border-2 transition cursor-pointer ${
+                        on ? "border-brand bg-brand-soft" : "border-ink/12 hover:border-ink/30"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          className="w-5 h-3.5 rounded shrink-0 border border-ink/20"
+                          style={{ background: `#${t.word.band}` }}
+                        />
+                        {t.badges.slice(0, 3).map((c) => (
+                          <span
+                            key={c}
+                            className="w-3 h-3 rounded-sm shrink-0"
+                            style={
+                              t.outlineBadges
+                                ? { border: `2px solid ${c}` }
+                                : { background: c }
+                            }
+                          />
+                        ))}
+                      </span>
+                      <span className="block font-semibold text-[13px] mt-1">{t.label}</span>
+                      <span className="block text-[12px] text-ink/65 leading-tight">{t.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -949,7 +1045,10 @@ export function ExamStudioApp() {
             </section>
           )}
 
-          <section className="border border-ink/15 rounded-2xl overflow-hidden">
+          <section
+            hidden={examType === "handwriting"}
+            className="border border-ink/15 rounded-2xl overflow-hidden"
+          >
             <button
               type="button"
               onClick={() => setShowMatrixPicker(!showMatrixPicker)}
@@ -1004,7 +1103,10 @@ export function ExamStudioApp() {
               <input
                 id="credit"
                 value={authorCredit}
+                readOnly={user.role !== "ADMIN"}
+                aria-describedby={user.role !== "ADMIN" ? "credit-note" : undefined}
                 onChange={(e) => {
+                  if (user.role !== "ADMIN") return;
                   setAuthorCredit(e.target.value);
                   if (activeExam) {
                     handleUpdateActiveExam({
@@ -1016,8 +1118,13 @@ export function ExamStudioApp() {
                     });
                   }
                 }}
-                className={fieldClass}
+                className={`${fieldClass} ${user.role !== "ADMIN" ? "bg-ink/5 text-ink/60 cursor-not-allowed" : ""}`}
               />
+              {user.role !== "ADMIN" && (
+                <p id="credit-note" className="mt-1 text-[12px] text-ink/60">
+                  Chỉ tài khoản quản trị mới sửa được tên này.
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="school" className="block text-[13px] font-semibold mb-1">
@@ -1184,6 +1291,15 @@ export function ExamStudioApp() {
                 Trọn bộ ZIP
               </ToolButton>
               <ToolButton
+                icon={<Ruler className="w-4 h-4" />}
+                pressed={showPageGuides}
+                title="Hiện vạch chia trang A4 như khi in"
+                disabled={!activeExam}
+                onClick={() => setShowPageGuides((v) => !v)}
+              >
+                Chia trang A4
+              </ToolButton>
+              <ToolButton
                 icon={<Printer className="w-4 h-4" />}
                 tone="brand"
                 disabled={!activeExam}
@@ -1194,7 +1310,35 @@ export function ExamStudioApp() {
             </div>
           </div>
 
+          <style>{`:root{--page-margin:${pageMargin}mm}@page{size:A4 portrait;margin:${pageMargin}mm}@media screen{.a4-page{padding:${pageMargin}mm !important}}`}</style>
           <div className="no-print max-w-[210mm] mx-auto mb-4 space-y-2.5">
+            {activeExam && showPageGuides && (
+              <div className="flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/80 text-[13px] text-ink">
+                <label htmlFor="page-margin" className="font-semibold whitespace-nowrap">
+                  Lề trang
+                </label>
+                <input
+                  id="page-margin"
+                  type="range"
+                  min={MARGIN_MIN}
+                  max={MARGIN_MAX}
+                  step={1}
+                  value={pageMargin}
+                  onChange={(e) => handlePageMargin(Number(e.target.value))}
+                  className="flex-1 accent-[var(--color-brand)] cursor-pointer"
+                />
+                <span className="w-12 text-right font-bold tabular-nums">{pageMargin} mm</span>
+                {pageMargin !== MARGIN_DEFAULT && (
+                  <button
+                    type="button"
+                    onClick={() => handlePageMargin(MARGIN_DEFAULT)}
+                    className="min-h-8 px-2 rounded-lg text-brand font-semibold hover:bg-brand-soft cursor-pointer"
+                  >
+                    Mặc định
+                  </button>
+                )}
+              </div>
+            )}
             {bannerMsg && (
               <div role="status" className="px-4 py-2 rounded-2xl bg-ink text-white text-sm flex items-center justify-between">
                 <span>{bannerMsg}</span>
@@ -1249,10 +1393,17 @@ export function ExamStudioApp() {
           </div>
 
           {activeExam ? (
-            <div className="a4-fit">
+            <div className="a4-fit pt-5 print:pt-0">
+            <PageGuides
+              enabled={showPageGuides}
+              marginMm={pageMargin}
+              breaks={activeExam.pageBreaks}
+              onChangeBreaks={(pageBreaks) => handleUpdateActiveExam({ ...activeExam, pageBreaks })}
+            >
             <A4ExamPaper
               exam={activeExam}
               editMode={editMode}
+              canEditCredit={user.role === "ADMIN"}
               showAnswerKeySheet={showAnswerKeySheet}
               isTrialWatermark={user.role === "TRIAL"}
               synthesizingExId={synthesizingExId}
@@ -1260,6 +1411,7 @@ export function ExamStudioApp() {
               onRequestComfyRender={handleRequestSingleComfy}
               onRequestExerciseAudio={handleSynthesizeSingleExercise}
             />
+            </PageGuides>
             </div>
           ) : (
             <div className="no-print max-w-md mx-auto mt-24 text-center text-ink space-y-3">
@@ -1414,7 +1566,7 @@ export function ExamStudioApp() {
         />
       )}
 
-      {showAdminModal && (
+      {showAdminModal && user.role === "ADMIN" && (
         <AdminModal
           currentUser={user}
           onClose={() => setShowAdminModal(false)}

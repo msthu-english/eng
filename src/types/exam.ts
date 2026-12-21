@@ -12,15 +12,16 @@ export type ExamType =
   | "unit-15m"
   | "midterm"
   | "final"
-  | "review-outline";
+  | "review-outline"
+  | "handwriting";
 
 export type ReviewDensity = "standard" | "extended" | "intensive";
 
 export type ExamThemeId =
   | "vibrant-cards"
   | "pastel-frame"
-  | "periodic-peach"
-  | "navy-academic";
+  | "navy-academic"
+  | "ink-saver";
 
 export type CognitiveLevel = "nhan-biet" | "thong-hieu" | "van-dung";
 
@@ -99,6 +100,7 @@ export interface BookSeriesMeta {
 
 export type ExerciseType =
   | "unit-theory"
+  | "handwriting-trace"
   | "listen-number"
   | "listen-tick-cross"
   | "listen-write"
@@ -220,6 +222,8 @@ export interface GeneratedExam {
   unitIds: string[];
   examType: ExamType;
   theme: ExamThemeId;
+  /** Chỗ người dùng ép sang trang mới (id bài, hoặc id bài + ":patterns") */
+  pageBreaks?: string[];
   branding: ExamBranding;
   exercises: ExamExercise[];
 }

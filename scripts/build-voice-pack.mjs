@@ -16,7 +16,7 @@ const bundled = await build({
     contents: `
       export { ALL_CURRICULUM_UNITS, BOOK_SERIES_LIST } from "@/lib/curriculum";
       export * from "@/lib/generator/vocab-sentence";
-      export { ROLE_VOICES, splitSentences, voiceClipPath } from "@/lib/media/voice-lines";`,
+      export { ROLE_VOICES, dialogueRoles, splitSentences, voiceClipPath } from "@/lib/media/voice-lines";`,
     resolveDir: root,
   },
   tsconfig: path.join(root, "tsconfig.json"),
@@ -35,13 +35,14 @@ const add = (role, text) => {
 };
 
 for (let n = 1; n <= 30; n++) add("narrator", `Exercise ${n}.`);
-for (let n = 1; n <= 12; n++) add("narrator", `Number ${n}.`);
+for (let n = 1; n <= 15; n++) add("narrator", `Number ${n}.`);
 for (const t of [
   "Listen and number.",
   "Listen and tick or cross.",
   "Listen and write the missing word.",
   "Listen carefully. You will listen twice.",
   "Now, listen again.",
+  "Complete the dialogue.",
 ]) add("narrator", t);
 
 const roleOf = { girl: "girl", boy: "boy", adult_female: "woman", adult_male: "man" };
@@ -63,6 +64,23 @@ for (const unit of m.ALL_CURRICULUM_UNITS) {
         throw new Error(`Câu mẫu thiếu từ "${v.word}": ${sentence}`);
       }
       add(role, sentence);
+    }
+  }
+}
+
+// Hội thoại "Complete the dialogue": người hỏi là nhân vật 1, người đáp là nhân vật 2 của sách
+for (const book of m.BOOK_SERIES_LIST) {
+  const [a, b] = m.dialogueRoles(book.characters[0]?.name || "Nam", book.characters[1]?.name || "Mai");
+  for (const unit of m.ALL_CURRICULUM_UNITS.filter((u) => u.bookId === book.id)) {
+    // Cả các câu thay từ mà bài "Complete the dialogue" dùng thêm (tối đa 15 câu mỗi bài)
+    for (const p of m.variedPatterns(unit.patterns, unit.vocabulary, 15)) {
+      add(a, p.question);
+      add(b, p.answer);
+      // Câu thay từ: thu cả giọng còn lại, vì vai hỏi/đáp tùy nhân vật của đề
+      if (!unit.patterns.includes(p)) {
+        add(b, p.question);
+        add(a, p.answer);
+      }
     }
   }
 }

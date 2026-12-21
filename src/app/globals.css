@@ -74,6 +74,45 @@ body {
   page-break-inside: avoid;
 }
 
+/* Mẫu đề: đổi màu trang A4 bằng biến màu, phần còn lại giữ nguyên bố cục */
+[data-paper-theme="pastel-frame"] {
+  --color-sun: #cdeee3;
+  --color-brand: #2f7f73;
+  --color-brand-soft: #e6f4f0;
+  --color-coral: #c9566f;
+}
+
+[data-paper-theme="navy-academic"] {
+  --color-sun: #e8edf7;
+  --color-brand: #1e3a8a;
+  --color-brand-soft: #eef2fa;
+  --color-coral: #1e3a8a;
+  --font-display: var(--font-vietnam), "Segoe UI", sans-serif;
+}
+[data-paper-theme="navy-academic"] header .bg-sun {
+  border: 2px solid #1e3a8a;
+}
+[data-paper-theme="navy-academic"] .rounded-3xl,
+[data-paper-theme="navy-academic"] .rounded-2xl {
+  border-radius: 10px;
+}
+
+[data-paper-theme="ink-saver"] {
+  --color-sun: #ffffff;
+  --color-brand: #111111;
+  --color-brand-soft: #f3f3f3;
+  --color-coral: #111111;
+}
+[data-paper-theme="ink-saver"] header .bg-sun,
+[data-paper-theme="ink-saver"] .bg-brand {
+  background: #ffffff !important;
+  border: 2px solid #111111;
+}
+[data-paper-theme="ink-saver"] .bg-brand,
+[data-paper-theme="ink-saver"] .bg-brand * {
+  color: #111111 !important;
+}
+
 @media print {
   @page {
     size: A4 portrait;
@@ -107,6 +146,11 @@ body {
     box-shadow: none !important;
     border-radius: 0 !important;
     margin: 0 !important;
+  }
+
+  .force-break {
+    break-before: page;
+    page-break-before: always;
   }
 
   .page-break-before {

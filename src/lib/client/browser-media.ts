@@ -10,7 +10,12 @@ import {
   buildTeacherKeyDocx,
 } from "@/lib/export/docx-exporter";
 import { speakAsRole } from "@/lib/client/kokoro-voice";
-import { splitSentences, type VoiceRole } from "@/lib/media/voice-lines";
+import {
+  buildListeningScript,
+  type ScriptItem,
+  splitSentences,
+  type VoiceRole,
+} from "@/lib/media/voice-lines";
 import type { ExamExercise, GeneratedExam } from "@/types/exam";
 
 export async function probeLocalService(url: string): Promise<boolean> {
@@ -407,11 +412,10 @@ export async function synthesizeDoubleReadExerciseWav(
   const ctx = new AudioCtx();
 
   try {
-    const linesToSpeak: string[] = [];
-    for (const it of exercise.items) {
-      const line = it.listeningScriptLine || it.prompt.replace(/_{2,}/g, it.answer);
-      linesToSpeak.push(`Number ${it.number}. ${line}`);
-    }
+    const script = buildListeningScript(exercise);
+    const linesToSpeak = script.map(
+      (it) => `Number ${it.number}. ${it.turns.map((t) => t.text).join(" ")}`
+    );
 
     // Quick Tier 1 check: only attempt VoiceStudio if running locally or fast reachable
     const settings = clientGetSettings();
@@ -439,7 +443,7 @@ export async function synthesizeDoubleReadExerciseWav(
     // Tier 2: Kokoro, mỗi nhân vật một giọng
     try {
       return {
-        wavUrl: await synthesizeWithKokoro(exercise, linesToSpeak, onProgress),
+        wavUrl: await synthesizeWithKokoro(exercise, script, onProgress),
         engine: "kokoro",
       };
     } catch (err) {
@@ -497,7 +501,7 @@ export async function synthesizeDoubleReadExerciseWav(
 
 async function synthesizeWithKokoro(
   exercise: ExamExercise,
-  linesToSpeak: string[],
+  script: ScriptItem[],
   onProgress?: (statusText: string) => void
 ): Promise<string> {
   const label = `Đang thu giọng đọc Bài ${exercise.exerciseNumber}`;
@@ -524,19 +528,21 @@ async function synthesizeWithKokoro(
     await say("You will listen twice.", "narrator"),
   ];
 
+  // Nghỉ giữa các câu trong một lượt, giữa hai người nói, và giữa hai câu hỏi
   const body: Float32Array[] = [];
-  for (let i = 0; i < linesToSpeak.length; i++) {
-    onProgress?.(`${label} (Câu ${i + 1}/${linesToSpeak.length})...`);
-    // Người dẫn đọc số câu, nhân vật đọc nội dung
-    const [, num, text] = linesToSpeak[i].match(/^(Number \d+\.)?\s*([\s\S]*)$/)!;
-    if (num) body.push(await say(num, "narrator"), makeSilence24k(0.55));
-    const role =
-      exercise.items[i]?.speakerVoice || "girl";
-    // Đọc từng câu để có nhịp nghỉ tự nhiên và không vượt giới hạn độ dài của model
-    for (const sentence of splitSentences(text)) {
-      body.push(await say(sentence, role), makeSilence24k(0.35));
+  for (let i = 0; i < script.length; i++) {
+    onProgress?.(`${label} (Câu ${i + 1}/${script.length})...`);
+    body.push(await say(`Number ${script[i].number}.`, "narrator"), makeSilence24k(0.7));
+    for (let t = 0; t < script[i].turns.length; t++) {
+      const { role, text } = script[i].turns[t];
+      const sentences = splitSentences(text);
+      for (let k = 0; k < sentences.length; k++) {
+        body.push(await say(sentences[k], role));
+        if (k < sentences.length - 1) body.push(makeSilence24k(0.55));
+      }
+      if (t < script[i].turns.length - 1) body.push(makeSilence24k(0.9));
     }
-    body.push(makeSilence24k(2));
+    body.push(makeSilence24k(2.8));
   }
 
   const again = await say("Now, listen again.", "narrator");

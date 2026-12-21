@@ -4,9 +4,10 @@ import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Clock, Volume2 } from "lucide-react";
 import { ExamIllustration } from "@/components/exam/ExamIllustration";
+import { HandwritingPaper, HandwritingRows } from "@/components/exam/HandwritingPaper";
+import { badgeStyle } from "@/lib/exam-themes";
 import {
   buildVocabSvg,
-  resolveCharacterPortrait,
   resolveStaticCartoonWebpUrl,
   svgToDataUri,
 } from "@/lib/media/svg-clipart";
@@ -22,6 +23,8 @@ interface A4ExamPaperProps {
   editMode: boolean;
   showAnswerKeySheet: boolean;
   isTrialWatermark?: boolean;
+  /** Chỉ admin được sửa tên ở góc đề và chân trang */
+  canEditCredit?: boolean;
   synthesizingExId?: string | null;
   onUpdateExam: (updated: GeneratedExam) => void;
   onRequestComfyRender?: (item: QuestionItem) => void;
@@ -31,6 +34,7 @@ interface A4ExamPaperProps {
 /** Bài có tranh hoặc bảng cần trọn bề ngang trang. */
 const WIDE_TYPES = new Set<ExerciseType>([
   "unit-theory",
+  "handwriting-trace",
   "listen-number",
   "listen-tick-cross",
   "missing-letter",
@@ -149,6 +153,7 @@ export function A4ExamPaper({
   editMode,
   showAnswerKeySheet,
   isTrialWatermark = false,
+  canEditCredit = false,
   synthesizingExId = null,
   onUpdateExam,
   onRequestComfyRender,
@@ -203,11 +208,15 @@ export function A4ExamPaper({
     });
   };
 
+  if (exam.examType === "handwriting") {
+    return <HandwritingPaper exam={exam} editMode={editMode} onUpdateExam={onUpdateExam} />;
+  }
+
   const wideIds = findWideExercises(exam.exercises);
   const listeningExercises = exam.exercises.filter((e) => e.part === "LISTENING");
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-paper-theme={exam.theme}>
       <div className="a4-page rounded-2xl p-7 text-[13px] leading-snug text-ink">
         {isTrialWatermark && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden z-20">
@@ -217,7 +226,7 @@ export function A4ExamPaper({
           </div>
         )}
 
-        <div className="min-h-[275mm] flex flex-col relative">
+        <div className="min-h-[calc(291mm-2*var(--page-margin,8mm))] flex flex-col relative">
           {branding.showCornerCredit && (
             <div className="flex justify-between items-baseline gap-4 mb-2">
               <span className="font-semibold">
@@ -233,8 +242,8 @@ export function A4ExamPaper({
               </span>
               <span className="font-display font-bold text-brand text-[15px]">
                 <Editable
-                  edit={editMode}
-                  value={editMode ? branding.authorCredit : credit}
+                  edit={editMode && canEditCredit}
+                  value={editMode && canEditCredit ? branding.authorCredit : credit}
                   onChange={(authorCredit) => updateBranding({ authorCredit })}
                   className="text-right"
                 />
@@ -243,15 +252,7 @@ export function A4ExamPaper({
           )}
 
           <header className="avoid-break">
-            <div className="rounded-3xl bg-sun flex items-center gap-4 pl-4 pr-5 py-3">
-              <div className="w-20 h-20 rounded-full bg-white overflow-hidden shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={resolveCharacterPortrait("Ben").url}
-                  alt=""
-                  className="w-full h-full object-contain object-bottom"
-                />
-              </div>
+            <div className="rounded-3xl bg-sun flex items-center gap-4 px-5 py-3.5">
               <div className="flex-1 min-w-0">
                 <h1 className="font-display font-extrabold text-[27px] leading-[1.1]">
                   <Editable
@@ -310,10 +311,14 @@ export function A4ExamPaper({
             {exam.exercises.map((ex) => (
               <section
                 key={ex.id}
-                className={`min-w-0 avoid-break ${wideIds.has(ex.id) ? "col-span-2" : ""}`}
+                data-break-id={ex.id}
+                className={`min-w-0 avoid-break ${wideIds.has(ex.id) ? "col-span-2" : ""} ${
+                  exam.pageBreaks?.includes(ex.id) ? "force-break" : ""
+                }`}
               >
                 <ExerciseHeader
                   ex={ex}
+                  theme={exam.theme}
                   editMode={editMode}
                   isSynthesizing={synthesizingExId === ex.id}
                   onTitleChange={(title) => updateExercise(ex.id, { title })}
@@ -357,8 +362,10 @@ export function A4ExamPaper({
 
                 <ExerciseBody
                   ex={ex}
+                  themeId={exam.theme}
                   wide={wideIds.has(ex.id)}
                   editMode={editMode}
+                  pageBreaks={exam.pageBreaks}
                   onItemChange={(itemId, patch) => updateItem(ex.id, itemId, patch)}
                   onRequestComfyRender={onRequestComfyRender}
                 />
@@ -467,12 +474,14 @@ export function A4ExamPaper({
 
 function ExerciseHeader({
   ex,
+  theme,
   editMode,
   isSynthesizing,
   onTitleChange,
   onRequestAudio,
 }: {
   ex: ExamExercise;
+  theme: string;
   editMode: boolean;
   isSynthesizing: boolean;
   onTitleChange: (title: string) => void;
@@ -481,8 +490,8 @@ function ExerciseHeader({
   return (
     <div className="flex items-start gap-3 mb-2.5">
       <span
-        style={{ backgroundColor: ex.badgeColor }}
-        className="w-9 h-9 rounded-xl text-white font-display font-extrabold text-[20px] flex items-center justify-center shrink-0"
+        style={badgeStyle(theme, ex.exerciseNumber)}
+        className="w-9 h-9 rounded-xl font-display font-extrabold text-[20px] flex items-center justify-center shrink-0"
       >
         {ex.exerciseNumber}
       </span>
@@ -493,7 +502,7 @@ function ExerciseHeader({
         <p className="text-[12px] text-ink/70">{ex.instruction.replace(/^\(|\)$/g, "")}</p>
       </div>
 
-      {ex.part === "LISTENING" && (
+      {(ex.part === "LISTENING" || ex.type === "dialogue-complete") && (
         <div className="no-print shrink-0">
           {ex.listeningAudioUrl ? (
             <div className="flex items-center gap-2">
@@ -528,7 +537,9 @@ function ExerciseHeader({
 }
 
 interface ExerciseBodyProps {
+  pageBreaks?: string[];
   ex: ExamExercise;
+  themeId?: string;
   wide: boolean;
   editMode: boolean;
   onItemChange: (itemId: string, patch: Partial<QuestionItem>) => void;
@@ -537,8 +548,10 @@ interface ExerciseBodyProps {
 
 function ExerciseBody({
   ex,
+  themeId,
   wide,
   editMode,
+  pageBreaks,
   onItemChange,
   onRequestComfyRender,
 }: ExerciseBodyProps) {
@@ -559,7 +572,17 @@ function ExerciseBody({
     />
   );
 
-  if (ex.type === "unit-theory") return <TheoryBody ex={ex} />;
+  if (ex.type === "unit-theory") return <TheoryBody ex={ex} pageBreaks={pageBreaks} />;
+  if (ex.type === "handwriting-trace") {
+    return (
+      <HandwritingRows
+        ex={ex}
+        themeId={themeId}
+        editMode={editMode}
+        onWordChange={(i, word) => onItemChange(ex.items[i].id, { prompt: word, answer: word })}
+      />
+    );
+  }
 
   if (PICTURE_GRID_TYPES.has(ex.type)) {
     const listening = ex.type === "listen-number" || ex.type === "listen-tick-cross";
@@ -756,7 +779,7 @@ function ExerciseBody({
   );
 }
 
-function TheoryBody({ ex }: { ex: ExamExercise }) {
+function TheoryBody({ ex, pageBreaks }: { ex: ExamExercise; pageBreaks?: string[] }) {
   return (
     <div className="space-y-4">
       {ex.theoryVocab && ex.theoryVocab.length > 0 && (
@@ -785,7 +808,10 @@ function TheoryBody({ ex }: { ex: ExamExercise }) {
       )}
 
       {ex.theoryPatterns && ex.theoryPatterns.length > 0 && (
-        <div>
+        <div
+          data-break-id={`${ex.id}:patterns`}
+          className={pageBreaks?.includes(`${ex.id}:patterns`) ? "force-break" : ""}
+        >
           <h4 className="font-bold text-[14px] mb-1.5">Sentence patterns (mẫu câu trọng tâm)</h4>
           <table className="w-full border-collapse">
             <thead>

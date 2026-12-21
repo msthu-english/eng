@@ -12,9 +12,11 @@ import {
   capitalize,
   isSingularThing,
   makeAlignedViEnPair,
+  shortMeaningVi,
   makeNamingSentence,
   makeNarrativeSentenceForVocab,
   makeSimpleSentenceForVocab,
+  variedPatterns,
   withArticle,
 } from "@/lib/generator/vocab-sentence";
 import { ALL_CURRICULUM_UNITS } from "@/lib/curriculum";
@@ -217,11 +219,16 @@ export async function generateExamVariant(
   const rng = createRng(seedBase);
 
   const settings = clientGetSettings();
-  const theme: ExamThemeId = "vibrant-cards";
-  const chosenExercises =
+  const theme: ExamThemeId = opts.theme || "vibrant-cards";
+  // Luyện viết là loại riêng: phiếu luyện viết chỉ có bài tập viết, đề khác không có bài này
+  const requested =
     opts.exerciseTypes && opts.exerciseTypes.length > 0
       ? opts.exerciseTypes
       : getPresetExercises(opts.grade, opts.examType);
+  const chosenExercises: ExerciseType[] =
+    opts.examType === "handwriting"
+      ? ["handwriting-trace"]
+      : requested.filter((t) => t !== "handwriting-trace");
 
   const allVocabRaw = opts.units.flatMap((u) => u.vocabulary);
   // Deduplicate by lowercase word
@@ -258,6 +265,8 @@ export async function generateExamVariant(
       ? `MID-SEMESTER ${opts.semester} TEST`
       : opts.examType === "final"
       ? `END-OF-SEMESTER ${opts.semester} TEST`
+      : opts.examType === "handwriting"
+      ? `ENGLISH HANDWRITING PRACTICE - GRADE ${opts.grade}`
       : `SEMESTER ${opts.semester} REVIEW WORKSHEET`;
 
   const defaultDuration =
@@ -282,7 +291,9 @@ export async function generateExamVariant(
     examTitle: opts.brandingOverrides?.examTitle || defaultTitle,
     examSubtitle:
       opts.brandingOverrides?.examSubtitle ||
-      `${unitLabel} • Grade ${opts.grade} (${opts.bookMeta.shortName})`,
+      (opts.examType === "handwriting"
+        ? `Luyện viết từ vựng tiếng Anh lớp ${opts.grade} - Học kỳ ${opts.semester}`
+        : `${unitLabel} • Grade ${opts.grade} (${opts.bookMeta.shortName})`),
     variantLabel: opts.brandingOverrides?.variantLabel || `Test ${variantIdx}`,
     durationMinutes: opts.brandingOverrides?.durationMinutes || defaultDuration,
     totalScore: opts.brandingOverrides?.totalScore || defaultTotalScore,
@@ -320,7 +331,7 @@ export async function generateExamVariant(
           if (cached) item.imageUrl = cached;
         }
       }
-      exercises.push(built);
+      exercises.push(withoutRepeatedItems(built));
       exNum++;
     }
   }
@@ -444,6 +455,18 @@ function couldBothFit(a: VocabItem, b: VocabItem): boolean {
   return image(a) === image(b);
 }
 
+/** Từ của các Unit khác cùng sách, cùng lớp: dùng khi Unit đang chọn quá ít từ. */
+function sameGradeVocab(
+  bookId: BookSeriesMeta["id"],
+  grade: GradeLevel,
+  exclude: VocabItem[]
+): VocabItem[] {
+  const have = new Set(exclude.map((v) => v.word.toLowerCase()));
+  return ALL_CURRICULUM_UNITS.filter((u) => u.bookId === bookId && u.grade === grade)
+    .flatMap((u) => u.vocabulary)
+    .filter((v) => !have.has(v.word.toLowerCase()) && (have.add(v.word.toLowerCase()), true));
+}
+
 /** Đáp án ngoài từ vựng của Unit: tìm tranh ở Unit khác để câu chỉ còn một đáp án đúng. */
 function findPicturableVocab(word: string, bookId: BookSeriesMeta["id"]): VocabItem | null {
   const w = word.toLowerCase();
@@ -488,6 +511,75 @@ function pickDistractors(
     if (![answer, ...chosen].some((c) => couldBothFit(c, v))) chosen.push(v);
   }
   return chosen.map((v) => v.word);
+}
+
+// Bài mà câu gắn với nhau (thứ tự nghe, nối cột, đoạn văn đánh số) thì giữ nguyên
+const KEEP_ALL_ITEMS = new Set<ExerciseType>([
+  "listen-number",
+  "picture-word-match",
+  "word-categorize",
+  "unit-theory",
+  "reading-cloze",
+]);
+// Bài hỏi một từ: hai câu cùng đáp án là trùng
+const ONE_WORD_ANSWER = new Set<ExerciseType>([
+  "look-write-word",
+  "missing-letter",
+  "unscramble-letters",
+]);
+
+/** Unit ít từ thì bộ sinh đề phải dùng lại từ: bỏ câu trùng và đánh số lại. */
+function withoutRepeatedItems(ex: ExamExercise): ExamExercise {
+  if (KEEP_ALL_ITEMS.has(ex.type)) return ex;
+  const key = (it: QuestionItem) => {
+    const answer = it.answer.replace(/^[A-D]\.\s*/, "").replace(/\s*\(.\)$/, "").toLowerCase();
+    if (ONE_WORD_ANSWER.has(ex.type)) return answer;
+    if (ex.type === "speech-bubble" && it.speechBubble) {
+      return `${it.speechBubble.bubbleLeft}|${it.speechBubble.bubbleRight}|${it.speechBubble.blankSide}`.toLowerCase();
+    }
+    if (ex.type === "mcq") return `${it.prompt}|${answer}`.toLowerCase();
+    return [
+      it.prompt,
+      it.subPrompt,
+      it.visualKey,
+      JSON.stringify(it.speechBubble),
+      it.options?.join("/"),
+      answer,
+    ]
+      .join("|")
+      .toLowerCase();
+  };
+  const seen = new Set<string>();
+  const kept = ex.items.filter((it) => {
+    const k = key(it);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  if (kept.length === ex.items.length) return ex;
+
+  const items = kept.map((it, idx) => ({
+    ...it,
+    number: idx + 1,
+    prompt: ex.type === "listen-tick-cross" ? `${idx + 1}.` : it.prompt,
+    subPrompt: it.subPrompt?.replace(/\(\d+\)(\s*_{2,})/, `(${idx + 1})$1`),
+  }));
+  const wordBank = ex.wordBank && [...ex.wordBank];
+  if (wordBank) {
+    for (const it of ex.items.filter((x) => !kept.includes(x))) {
+      const i = wordBank.indexOf(it.answer);
+      if (i >= 0) wordBank.splice(i, 1);
+    }
+  }
+  return {
+    ...ex,
+    items,
+    wordBank,
+    listeningFullScript:
+      ex.part === "LISTENING"
+        ? items.map((it) => `${it.number}. ${it.listeningScriptLine}`).join("\n")
+        : ex.listeningFullScript,
+  };
 }
 
 function buildSingleExercise(ctx: {
@@ -602,30 +694,35 @@ function buildSingleExercise(ctx: {
 
     case "listen-tick-cross": {
       const chosen = pickDistinctVisualVocab(poolVocab, pickCount(5, 6, 8));
+      const spokenWords = new Set(chosen.map((c) => c.word));
+      // Khoảng một nửa câu đúng, xen kẽ ngẫu nhiên
+      const matches = shuffleWithRng(
+        chosen.map((_, i) => i < Math.ceil(chosen.length / 2)),
+        rng
+      );
       const scriptLines: string[] = [];
       const items: QuestionItem[] = chosen.map((v, idx) => {
-        const isMatch = idx % 2 === 0 || rng() > 0.45;
+        const isMatch = matches[idx];
         const vRoot = v.word.toLowerCase().replace(/s$/, "");
+        const sentenceOf = (x: VocabItem) =>
+          grade <= 2 ? makeNamingSentence(x, grade) : makeSimpleSentenceForVocab(x, grade);
+        // Câu của từ khác không được nhắc tới từ trong tranh, nếu không đáp án sai
+        const differs = (other: VocabItem) =>
+          other.visualKey !== v.visualKey &&
+          other.word.toLowerCase().replace(/s$/, "") !== vRoot &&
+          !containsWord(sentenceOf(other), v.word) &&
+          !containsWord(sentenceOf(other), vRoot);
+        const fresh = (o: VocabItem) => differs(o) && !spokenWords.has(o.word);
         const alt =
-          poolVocab.find(
-            (other) =>
-              other.visualKey !== v.visualKey &&
-              other.word.toLowerCase().replace(/s$/, "") !== vRoot &&
-              other.category === v.category
-          ) ||
-          poolVocab.find(
-            (other) =>
-              other.visualKey !== v.visualKey &&
-              other.word.toLowerCase().replace(/s$/, "") !== vRoot
-          ) ||
+          shuffleWithRng(poolVocab, rng).find((o) => fresh(o) && o.category === v.category) ||
+          shuffleWithRng(poolVocab, rng).find(fresh) ||
+          shuffleWithRng(sameGradeVocab(bookId, grade, poolVocab), rng).find(fresh) ||
           v;
         const spokenVocab = isMatch ? v : alt;
+        const line = sentenceOf(spokenVocab);
+        spokenWords.add(spokenVocab.word);
         const actualMatch =
-          spokenVocab.word.toLowerCase().replace(/s$/, "") === vRoot;
-        const line =
-          grade <= 2
-            ? makeNamingSentence(spokenVocab, grade)
-            : makeSimpleSentenceForVocab(spokenVocab, grade);
+          spokenVocab === v || containsWord(line, v.word) || containsWord(line, vRoot);
         scriptLines.push(`${idx + 1}. ${line}`);
         return {
           id: uid(),
@@ -754,6 +851,36 @@ function buildSingleExercise(ctx: {
         instruction: "(Unscramble the letters to write the correct words.)",
         pointsPerItem: 0.5,
         items,
+      };
+    }
+
+    case "handwriting-trace": {
+      // Từ ngắn, chỉ có chữ cái, để tô được nhiều lần trên một dòng
+      const writable = poolVocab.filter(
+        (v) => /^[a-z][a-z' -]*$/.test(v.word) && v.word.length <= 12
+      );
+      const chosen = pickDistinctVisualVocab(
+        writable.length >= 4 ? writable : poolVocab,
+        Math.min(pickCount(6, 12, 18), writable.length || poolVocab.length)
+      );
+      return {
+        id: `ex-${exNum}`,
+        part: "READING_WRITING",
+        exerciseNumber: exNum,
+        type: "handwriting-trace",
+        badgeColor: color,
+        title: "Trace and write.",
+        instruction: "(Tô theo nét chữ mờ, rồi tự viết lại.)",
+        pointsPerItem: 0,
+        items: chosen.map((v, idx) => ({
+          id: uid(),
+          number: idx + 1,
+          prompt: v.word,
+          visualKey: v.visualKey,
+          imagePrompt: v.imagePrompt || v.word,
+          answer: v.word,
+          level: "nhan-biet",
+        })),
       };
     }
 
@@ -1001,12 +1128,14 @@ function buildSingleExercise(ctx: {
       }
 
       const usedStems = new Set<string>(items.map((x) => x.prompt));
+      const usedAnswers = new Set<string>();
+      const mcqPatterns = variedPatterns(poolPatterns, poolVocab, total);
       let cursor = 0;
       while (items.length < total && cursor < total * 5) {
         const num = items.length + 1;
         const halfIdx = Math.floor(cursor / 2);
-        if (cursor % 2 === 0 && poolPatterns.length > 0 && halfIdx < poolPatterns.length * 2) {
-          const pat = poolPatterns[halfIdx % poolPatterns.length];
+        if (cursor % 2 === 0 && mcqPatterns.length > 0 && halfIdx < mcqPatterns.length * 2) {
+          const pat = mcqPatterns[halfIdx % mcqPatterns.length];
           const words = pat.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
           // Từ dài nhất trước, để "riding a bike" không bị che mất một nửa thành "bike"
           const targetVocab = [...poolVocab]
@@ -1019,11 +1148,15 @@ function buildSingleExercise(ctx: {
             targetWord,
             "________"
           )}`;
-          if (usedStems.has(stem) && cursor < total * 2) {
+          if (
+            (usedStems.has(stem) && cursor < total * 2) ||
+            (usedAnswers.has(targetWord.toLowerCase()) && cursor < total * 3)
+          ) {
             cursor++;
             continue;
           }
           usedStems.add(stem);
+          usedAnswers.add(targetWord.toLowerCase());
           const distractors = pickDistractors(
             target,
             poolVocab,
@@ -1047,11 +1180,15 @@ function buildSingleExercise(ctx: {
           const sentence = makeSimpleSentenceForVocab(v, grade);
           const stem = replaceWordIgnoreCase(sentence, v.word, "________");
           const finalStem = stem.includes("____") ? stem : `Look! It is ${withArticle("________")}.`;
-          if (usedStems.has(finalStem) && cursor < total * 2) {
+          if (
+            (usedStems.has(finalStem) && cursor < total * 2) ||
+            (usedAnswers.has(v.word.toLowerCase()) && cursor < total * 3)
+          ) {
             cursor++;
             continue;
           }
           usedStems.add(finalStem);
+          usedAnswers.add(v.word.toLowerCase());
           const distractors = pickDistractors(v, poolVocab, optionCount - 1, rng);
           const options = shuffleWithRng([v.word, ...distractors], rng);
           const letter = ["A", "B", "C", "D"][options.indexOf(v.word)];
@@ -1090,7 +1227,7 @@ function buildSingleExercise(ctx: {
         (c) => c.gender === "boy" || c.gender === "girl"
       );
       const activeChars = studentChars.length >= 2 ? studentChars : chars;
-      const pats = pickCycle(poolPatterns, pickCount(5, 8, 10));
+      const pats = variedPatterns(poolPatterns, poolVocab, pickCount(5, 8, 10));
 
       const findSelfSpeaker = (line: string) => {
         const m = line.match(/\b(?:I'm|I am|My name is|My name's)\s+([A-Z][a-z]+)/);
@@ -1121,7 +1258,8 @@ function buildSingleExercise(ctx: {
             ? detectedRight
             : fallbackRight;
 
-        const askBlankOnRight = idx % 2 === 0;
+        // Đổi bên để trống theo từng vòng mẫu câu, để cùng một mẫu không hỏi y hệt hai lần
+        const askBlankOnRight = (idx + Math.floor(idx / Math.max(1, poolPatterns.length))) % 2 === 0;
         const targetChar = askBlankOnRight ? c2 : c1;
         const targetLine = askBlankOnRight ? p.answer : p.question;
         const pronoun =
@@ -1161,25 +1299,46 @@ function buildSingleExercise(ctx: {
 
     case "look-tick-cross": {
       const chosen = pickDistinctVisualVocab(poolVocab, pickCount(5, 8, 10));
+      const sentenceOf = (x: VocabItem) => makeSimpleSentenceForVocab(x, grade);
+      // Câu đúng của các tranh khác cũng không được dùng làm câu sai
+      const used = new Set<string>(chosen.map(sentenceOf));
+      const shownWords = new Set(chosen.map((c) => c.word.toLowerCase()));
+      const extra = sameGradeVocab(bookId, grade, poolVocab);
+      // Khoảng một nửa câu đúng, xen kẽ ngẫu nhiên
+      const ticks = shuffleWithRng(
+        chosen.map((_, i) => i < Math.ceil(chosen.length / 2)),
+        rng
+      );
       const items: QuestionItem[] = chosen.map((v, idx) => {
-        const isCorrect = idx % 2 === 0;
-        const vRoot = v.word.toLowerCase().replace(/s$/, "");
-        const other =
-          poolVocab.find(
+        // Câu sai: nói về một thứ khác cùng chủ đề, mỗi câu sai một từ khác nhau,
+        // và câu không được nhắc tới thứ có trong tranh
+        const wrongFor = (pool: VocabItem[]) =>
+          shuffleWithRng(pool, rng).find(
             (o) =>
-              o.visualKey !== v.visualKey &&
-              o.word.toLowerCase().replace(/s$/, "") !== vRoot
-          ) || v;
-        const shownVocab = isCorrect ? v : other;
-        const actualCorrect =
-          shownVocab.word.toLowerCase().replace(/s$/, "") === vRoot;
+              !couldBothFit(o, v) &&
+              !shownWords.has(o.word.toLowerCase()) &&
+              !used.has(sentenceOf(o)) &&
+              !containsWord(sentenceOf(o), v.word) &&
+              !containsWord(sentenceOf(o), v.word.replace(/s$/i, ""))
+          );
+        const alt = ticks[idx]
+          ? undefined
+          : wrongFor(poolVocab.filter((o) => o.category === v.category)) ||
+            wrongFor(poolVocab) ||
+            wrongFor(extra.filter((o) => o.category === v.category)) ||
+            wrongFor(extra);
+        const shown = alt || v;
+        const prompt = sentenceOf(shown);
+        used.add(prompt);
         return {
           id: uid(),
           number: idx + 1,
-          prompt: makeSimpleSentenceForVocab(shownVocab, grade),
+          prompt,
           visualKey: v.visualKey,
           imagePrompt: v.imagePrompt || v.word,
-          answer: actualCorrect ? "✓" : "✗",
+          answer: shown === v ? "✓" : "✗",
+          explanation:
+            shown === v ? undefined : `Tranh là "${v.word}", câu nói về "${shown.word}".`,
           level: "nhan-biet",
         };
       });
@@ -1200,7 +1359,7 @@ function buildSingleExercise(ctx: {
     case "dialogue-complete": {
       const cA = chars[0]?.name || "Nam";
       const cB = chars[1]?.name || "Mai";
-      const pats = pickCycle(poolPatterns, pickCount(5, 8, 10));
+      const pats = variedPatterns(poolPatterns, poolVocab, pickCount(5, 8, 10));
       const missingWords: string[] = [];
       const items: QuestionItem[] = pats.map((p, idx) => {
         const tokens = p.answer.replace(/[\.\!\?]$/, "").split(/\s+/);
@@ -1514,69 +1673,66 @@ function buildSingleExercise(ctx: {
 
     case "translate-vi-en": {
       const items: QuestionItem[] = [];
-
-      // First try pattern sentences ONLY when we can match an exact 100%-aligned visualKey
-      for (const p of poolPatterns.slice(0, 4)) {
-        if (items.length >= 3) break;
-        const partsVi = p.exampleVi.split(/\s+-\s+/);
-        const viSentence = partsVi.length > 1 ? partsVi[1] : p.exampleVi;
-        const enSentence = partsVi.length > 1 ? p.answer : `${p.question} ${p.answer}`;
-
-        const exactVocab = poolVocab.find((v) => {
-          const esc = v.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          return new RegExp(`\\b${esc}\\b`, "i").test(enSentence);
-        });
-
-        const inferredKey =
-          p.visualKey ||
-          exactVocab?.visualKey ||
-          inferDialogueVisualKey(enSentence);
-
-        if (inferredKey) {
-          items.push({
-            id: uid(),
-            number: items.length + 1,
-            prompt: viSentence,
-            visualKey: inferredKey,
-            imagePrompt: exactVocab?.imagePrompt || enSentence,
-            answer: enSentence,
-            level: "van-dung",
-          });
-        }
-      }
-
-      // Fill remaining items directly from concrete unit vocabulary so picture & sentence match 100%!
       const targetTransCount = pickCount(6, 8, 12);
-      let vCursor = 0;
-      while (items.length < targetTransCount && vCursor < poolVocab.length) {
-        const v = poolVocab[vCursor++];
-        const pair = makeAlignedViEnPair(v, grade);
-        if (pair && !items.some((existing) => existing.prompt === pair.vi)) {
-          items.push({
-            id: uid(),
-            number: items.length + 1,
-            prompt: pair.vi,
-            visualKey: v.visualKey,
-            imagePrompt: v.imagePrompt || v.word,
-            answer: pair.en,
-            level: "van-dung",
-          });
-        }
-      }
-
-      // Unit toàn từ trừu tượng (lời chào, trạng từ...): bù bằng mẫu câu trong bài
-      for (const p of poolPatterns) {
-        if (items.length >= targetTransCount) break;
-        const vi = p.exampleVi.split(/\s+[-–]\s+/);
-        const prompt = vi.length > 1 ? vi[1] : p.exampleVi;
-        if (items.some((e) => e.prompt.includes(prompt) || prompt.includes(e.prompt))) continue;
+      // Câu trả lời "Yes, I do." hay "Đúng vậy." phải có câu hỏi mới dịch được: bỏ qua
+      const standsAlone = (vi: string, en: string) =>
+        !/^(yes|no|ok|okay|sure|great)\b/i.test(en.trim()) &&
+        !/^(đúng|không|vâng|ừ|được|có)\b/i.test(vi.trim()) &&
+        vi.trim().split(/\s+/).length >= 4 &&
+        // "I can see six." thiếu danh từ, phải xem câu hỏi mới biết sáu cái gì
+        !/\b(one|two|three|four|five|six|seven|eight|nine|ten|it|them|one)\.$/i.test(en.trim());
+      const viOfPattern = (p: SentencePattern) => {
+        const parts = p.exampleVi.split(/\s+[-–]\s+/);
+        return parts.length > 1
+          ? { vi: parts[1], en: p.answer }
+          : { vi: p.exampleVi, en: `${p.question} ${p.answer}` };
+      };
+      const pictureFor = (en: string) =>
+        [...poolVocab]
+          .sort((a, b) => b.word.length - a.word.length)
+          .find((v) => containsWord(en, v.word));
+      const add = (vi: string, en: string, visualKey?: string, imagePrompt?: string) => {
+        if (items.some((e) => e.prompt === vi || e.answer === en)) return;
         items.push({
           id: uid(),
           number: items.length + 1,
-          prompt,
-          answer: vi.length > 1 ? p.answer : `${p.question} ${p.answer}`,
+          prompt: vi,
+          visualKey,
+          imagePrompt,
+          answer: en,
           level: "van-dung",
         });
+      };
+
+      // Vài câu từ mẫu câu trong bài, chỉ câu tự đứng được và có tranh đúng từ trong câu
+      for (const p of poolPatterns) {
+        if (items.length >= Math.min(3, targetTransCount)) break;
+        const { vi, en } = viOfPattern(p);
+        const pic = pictureFor(en);
+        if (standsAlone(vi, en) && pic) add(vi, en, pic.visualKey, pic.imagePrompt);
+      }
+
+      // Phần còn lại: mỗi câu một từ vựng, tranh đúng từ đó
+      const taken = new Set(poolVocab.map((v) => shortMeaningVi(v).toLowerCase()));
+      for (const v of poolVocab) {
+        if (items.length >= targetTransCount) break;
+        taken.delete(shortMeaningVi(v).toLowerCase());
+        const pair = makeAlignedViEnPair(v, grade, taken);
+        taken.add(shortMeaningVi(v).toLowerCase());
+        if (pair) add(pair.vi, pair.en, v.visualKey, v.imagePrompt || v.word);
+      }
+
+      // Unit toàn từ trừu tượng (lời chào, trạng từ...): bù bằng mẫu câu tự đứng được
+      for (const p of poolPatterns) {
+        if (items.length >= targetTransCount) break;
+        const { vi, en } = viOfPattern(p);
+        if (standsAlone(vi, en)) {
+          add(vi, en, pictureFor(en)?.visualKey || p.visualKey);
+        } else {
+          // Câu trả lời cần ngữ cảnh: dịch cả câu hỏi lẫn câu trả lời
+          const full = `${p.question} ${p.answer}`;
+          add(p.exampleVi.replace(/\s+[-–]\s+/, " "), full, pictureFor(full)?.visualKey || p.visualKey);
+        }
       }
 
       return {

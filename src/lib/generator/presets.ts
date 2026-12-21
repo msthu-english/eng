@@ -143,6 +143,7 @@ export function getPresetExercises(
   grade: GradeLevel,
   examType: ExamType
 ): ExerciseType[] {
+  if (examType === "handwriting") return ["handwriting-trace"];
   if (examType === "unit-15m") {
     if (grade <= 2) {
       return [

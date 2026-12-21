@@ -16,6 +16,7 @@ import { probeLocalService } from "@/lib/client/browser-media";
 import {
   clientAdminCreateUser,
   clientAdminPatchUser,
+  clientAdminSetPassword,
   clientGetSettings,
   clientGetStats,
   clientImportQuestions,
@@ -54,7 +55,8 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
   });
   const [newEmail, setNewEmail] = useState("");
   const [newName, setNewName] = useState("");
-  const [newPassword, setNewPassword] = useState("teacher123");
+  const [newPassword, setNewPassword] = useState("");
+  const [pwEdit, setPwEdit] = useState<{ id: string; value: string } | null>(null);
   const [newRole, setNewRole] = useState<UserRole>("TEACHER");
   const [newQuota, setNewQuota] = useState(100);
 
@@ -85,10 +87,10 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
     void probeLocalService(s.voiceStudioUrl).then(setVoiceStudioOnline);
   }, [isAdmin]);
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg("");
-    const res = clientAdminCreateUser({
+    const res = await clientAdminCreateUser({
       email: newEmail,
       name: newName,
       password: newPassword,
@@ -100,6 +102,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
       setStats(clientGetStats());
       setNewEmail("");
       setNewName("");
+      setNewPassword("");
       setStatusMsg("Đã tạo tài khoản giáo viên mới thành công!");
     } else {
       setStatusMsg(res.error || "Lỗi tạo tài khoản");
@@ -112,6 +115,19 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
   ) => {
     clientAdminPatchUser(userId, patch);
     setUsers(clientListUsers());
+  };
+
+  const handleSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pwEdit) return;
+    const target = users.find((u) => u.id === pwEdit.id);
+    const res = await clientAdminSetPassword(pwEdit.id, pwEdit.value);
+    if (res.ok) {
+      setPwEdit(null);
+      setStatusMsg(`Đã đổi mật khẩu cho ${target?.email ?? "tài khoản"}.`);
+    } else {
+      setStatusMsg(res.error || "Không đổi được mật khẩu.");
+    }
   };
 
   const handleSaveSettings = (e: React.FormEvent) => {
@@ -312,6 +328,7 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                     <th className="p-2.5 border border-slate-200">Phân quyền</th>
                     <th className="p-2.5 border border-slate-200">Đã dùng / Tháng</th>
                     <th className="p-2.5 border border-slate-200">Trạng thái</th>
+                    <th className="p-2.5 border border-slate-200">Mật khẩu</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -367,6 +384,46 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
                         >
                           {u.isActive ? "Đang hoạt động" : "Đã khóa"}
                         </button>
+                      </td>
+                      <td className="p-2.5">
+                        {pwEdit?.id === u.id ? (
+                          <form onSubmit={handleSetPassword} className="flex gap-1">
+                            <input
+                              autoFocus
+                              type="text"
+                              name="new-password"
+                              autoComplete="new-password"
+                              aria-label={`Mật khẩu mới cho ${u.email}`}
+                              minLength={6}
+                              required
+                              value={pwEdit.value}
+                              onChange={(e) => setPwEdit({ id: u.id, value: e.target.value })}
+                              placeholder="Tối thiểu 6 ký tự"
+                              className="w-32 border border-slate-300 rounded px-1.5 py-1"
+                            />
+                            <button
+                              type="submit"
+                              className="px-2 py-1 rounded bg-brand text-white font-bold cursor-pointer"
+                            >
+                              Lưu
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPwEdit(null)}
+                              className="px-2 py-1 rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPwEdit({ id: u.id, value: "" })}
+                            className="px-2.5 py-1 rounded-full font-bold text-brand bg-brand-soft hover:bg-brand/15 cursor-pointer"
+                          >
+                            Đổi mật khẩu
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
