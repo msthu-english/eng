@@ -4,7 +4,7 @@ export type BookSeriesId =
   | "family-and-friends"
   | "custom";
 
-export type GradeLevel = 1 | 2 | 3 | 4 | 5;
+export type GradeLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
 export type Semester = 1 | 2;
 
@@ -63,6 +63,8 @@ export interface VocabItem {
   meaningVi: string;
   category: VocabCategory;
   phonics?: string;
+  /** Từ loại, chỉ có ở cấp 2 */
+  pos?: string;
   visualKey: string;
   imagePrompt?: string;
 }
@@ -76,6 +78,45 @@ export interface SentencePattern {
   visualKey?: string;
 }
 
+export interface PassageQuestion {
+  question: string;
+  /** Đáp án đúng đứng đầu */
+  options: string[];
+}
+
+export interface SecondaryPassage {
+  title: string;
+  text: string;
+  questions: PassageQuestion[];
+}
+
+export interface ListeningTurn {
+  role: "boy" | "girl" | "woman" | "man";
+  speaker?: string;
+  text: string;
+}
+
+/** Kho câu hỏi soạn sẵn của một Unit cấp 2. */
+export interface SecondaryBank {
+  pronunciation: { kind: "sound" | "stress"; words: string[]; answer: string }[];
+  mcq: { kind: "grammar" | "vocabulary" | "communication"; prompt: string; options: string[] }[];
+  wordForms: { sentence: string; base: string; answer: string }[];
+  rewrites: { sentence: string; start: string; answer: string }[];
+  reorder: string[];
+  notices: SecondaryPassage[];
+  clozes: SecondaryPassage[];
+  readings: SecondaryPassage[];
+  arranges: { kind: string; lines: string[] }[];
+  talks: { intro: string; turns: ListeningTurn[]; questions: PassageQuestion[] }[];
+  monologues: {
+    intro: string;
+    turns: ListeningTurn[];
+    statements: { text: string; isTrue: boolean }[];
+  }[];
+  writing: { prompt: string; hints: string[]; model: string }[];
+  speaking: { topic: string; questions: string[] }[];
+}
+
 export interface CurriculumUnit {
   id: string;
   bookId: BookSeriesId;
@@ -87,6 +128,8 @@ export interface CurriculumUnit {
   phonicsFocus?: string[];
   vocabulary: VocabItem[];
   patterns: SentencePattern[];
+  /** Chỉ có ở lớp 6 trở lên */
+  secondary?: SecondaryBank;
 }
 
 export interface BookSeriesMeta {
@@ -120,7 +163,18 @@ export type ExerciseType =
   | "reorder-words"
   | "error-correction"
   | "translate-vi-en"
-  | "speaking-cues";
+  | "speaking-cues"
+  // Dạng bài cấp 2
+  | "listen-mcq"
+  | "listen-tf"
+  | "pronunciation"
+  | "notice-cloze"
+  | "cloze-mcq"
+  | "arrange-text"
+  | "word-form"
+  | "sentence-rewrite"
+  | "writing-paragraph"
+  | "speaking-topic";
 
 export type SkillPart = "THEORY" | "LISTENING" | "READING_WRITING" | "SPEAKING";
 
@@ -158,9 +212,13 @@ export interface CategorizeColumn {
 }
 
 export interface TheoryRowVocab {
+  /** Cấp 2: chia bảng từ theo Unit */
+  unitTitle?: string;
   stt: number;
   word: string;
   phonics?: string;
+  /** Từ loại, chỉ có ở cấp 2 */
+  pos?: string;
   meaningVi: string;
   visualKey?: string;
 }
@@ -185,6 +243,7 @@ export interface ExamExercise {
   pointsPerItem: number;
   wordBank?: string[];
   readingPassage?: string;
+  passageTitle?: string;
   dialogueSpeakerA?: string;
   dialogueSpeakerB?: string;
   categorizeColumns?: CategorizeColumn[];
@@ -193,6 +252,8 @@ export interface ExamExercise {
   theoryPatterns?: TheoryRowPattern[];
   listeningFullScript?: string;
   listeningAudioUrl?: string;
+  /** Bài nghe cả đoạn (cấp 2): từng lượt lời của đoạn */
+  listeningTurns?: ListeningTurn[];
   items: QuestionItem[];
 }
 

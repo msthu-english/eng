@@ -323,12 +323,20 @@ const THIN_BORDER = {
   right: { style: BorderStyle.SINGLE, size: 6, color: "CBD5E1" },
 };
 
+/** Đề cương không ghi mã đề. */
+function titleWithVariant(exam: GeneratedExam, separator = ""): string {
+  const { examTitle, variantLabel } = exam.branding;
+  if (exam.examType === "review-outline") return examTitle;
+  return separator ? `${examTitle}${separator}${variantLabel}` : `${examTitle} (${variantLabel})`;
+}
+
 /**
  * Exports an editable, formatted Microsoft Word (.docx) Student Exam Paper
  * with embedded illustrations, tables, writing lines, and "Ms Thư - English" corner attribution.
  */
 export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
   W = getExamTheme(exam.theme).word;
+  const isOutline = exam.examType === "review-outline";
   const credit = exam.branding.authorCredit || "Ms Thư - English";
   const preloadedPngs = await preloadExamWebpPngMap(exam);
   if (exam.examType === "handwriting") return buildHandwritingDocx(exam, preloadedPngs);
@@ -343,7 +351,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
         new TableRow({
           children: [
             new TableCell({
-              width: { size: 66, type: WidthType.PERCENTAGE },
+              width: { size: isOutline ? 100 : 66, type: WidthType.PERCENTAGE },
               margins: { top: 100, bottom: 100, left: 140, right: 140 },
               children: [
                 ...(exam.branding.schoolName
@@ -363,7 +371,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                 new Paragraph({
                   children: [
                     new TextRun({
-                      text: `${exam.branding.examTitle} (${exam.branding.variantLabel})`,
+                      text: titleWithVariant(exam),
                       bold: true,
                       size: 28,
                       color: W.accent,
@@ -373,7 +381,9 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                 new Paragraph({
                   children: [
                     new TextRun({
-                      text: `${exam.branding.examSubtitle}  |  Time: ${exam.branding.durationMinutes} minutes`,
+                      text: isOutline
+                        ? exam.branding.examSubtitle
+                        : `${exam.branding.examSubtitle}  |  Time: ${exam.branding.durationMinutes} minutes`,
                       bold: true,
                       size: 20,
                       color: "16204A",
@@ -397,6 +407,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                   : []),
               ],
             }),
+            ...(isOutline ? [] : [
             new TableCell({
               width: { size: 34, type: WidthType.PERCENTAGE },
               margins: { top: 100, bottom: 100, left: 140, right: 140 },
@@ -432,7 +443,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                     ]
                   : []),
               ],
-            }),
+            })]),
           ],
         }),
       ],
@@ -504,7 +515,7 @@ export async function buildStudentExamDocx(exam: GeneratedExam): Promise<Blob> {
                 alignment: AlignmentType.RIGHT,
                 children: [
                   new TextRun({
-                    text: `${exam.branding.examTitle} • ${exam.branding.variantLabel}  |  ${credit}`,
+                    text: `${titleWithVariant(exam, " • ")}  |  ${credit}`,
                     size: 17,
                     italics: true,
                     color: "64748B",
@@ -681,6 +692,22 @@ function handwritingDocxRows(
   return children;
 }
 
+/** Chữ có xuống dòng và phần gạch chân [..] của câu phát âm. */
+function richRuns(text: string, size: number, bold = false): TextRun[] {
+  return text.split("\n").flatMap((line, i) =>
+    line.split(/(\[[a-z]+\])/).map(
+      (part, k) =>
+        new TextRun({
+          text: /^\[[a-z]+\]$/.test(part) ? part.slice(1, -1) : part,
+          size,
+          bold,
+          ...(/^\[[a-z]+\]$/.test(part) ? { underline: {} } : {}),
+          ...(i > 0 && k === 0 ? { break: 1 } : {}),
+        })
+    )
+  );
+}
+
 function renderExerciseToDocxBlocks(
   ex: ExamExercise,
   preloadedPngs?: Map<string, Uint8Array>
@@ -737,7 +764,11 @@ function renderExerciseToDocxBlocks(
             ...ex.theoryVocab.map(
               (v) =>
                 new TableRow({
-                  children: [String(v.stt), v.word, v.meaningVi].map(
+                  children: [
+                    String(v.stt),
+                    v.pos ? `${v.word} (${v.pos}) ${v.phonics}` : v.word,
+                    v.meaningVi,
+                  ].map(
                     (val, idx) =>
                       new TableCell({
                         margins: { top: 50, bottom: 50, left: 100, right: 100 },
@@ -761,7 +792,9 @@ function renderExerciseToDocxBlocks(
       blocks.push(
         new Paragraph({
           spacing: { before: 120, after: 60 },
-          children: [new TextRun({ text: "B. Mẫu câu trọng tâm (Sentence Patterns):", bold: true, size: 20 })],
+          children: [new TextRun({ text: ex.theoryVocab?.[0]?.pos
+                ? "B. Ngữ pháp trọng tâm (Grammar):"
+                : "B. Mẫu câu trọng tâm (Sentence Patterns):", bold: true, size: 20 })],
         }),
         new Table({
           width: { size: 100, type: WidthType.PERCENTAGE },
@@ -870,10 +903,21 @@ function renderExerciseToDocxBlocks(
                 shading: { type: ShadingType.CLEAR, fill: W.soft },
                 margins: { top: 100, bottom: 100, left: 160, right: 160 },
                 children: [
-                  new Paragraph({
-                    spacing: { line: 320 },
-                    children: [new TextRun({ text: ex.readingPassage, size: 21 })],
-                  }),
+                  ...(ex.passageTitle
+                    ? [
+                        new Paragraph({
+                          alignment: AlignmentType.CENTER,
+                          children: [new TextRun({ text: ex.passageTitle, bold: true, size: 22 })],
+                        }),
+                      ]
+                    : []),
+                  ...ex.readingPassage.split("\n").map(
+                    (line) =>
+                      new Paragraph({
+                        spacing: { line: 320 },
+                        children: [new TextRun({ text: line, size: 21 })],
+                      })
+                  ),
                 ],
               }),
             ],
@@ -1179,27 +1223,36 @@ function renderExerciseToDocxBlocks(
         ? buildItemImageRun(it, 48, 44, preloadedPngs)
         : null;
     const suffix =
-      ex.type === "reading-tf"
+      ex.type === "reading-tf" || ex.type === "listen-tf"
         ? "      [  True  /  False  ]"
         : "";
 
+    // Câu điền từ vào đoạn văn không có đề riêng: số câu nằm cùng dòng đáp án
+    const gapOnly = !it.prompt && !!it.options;
+    if (!gapOnly) {
     blocks.push(
       new Paragraph({
         spacing: { before: 70, after: 40 },
         children: [
           new TextRun({ text: `${it.number}. `, bold: true, size: 20 }),
           ...(mcqImage ? [mcqImage, new TextRun({ text: "  ", size: 20 })] : []),
-          new TextRun({ text: it.prompt + suffix, size: 20 }),
+          ...richRuns(it.prompt + suffix, 20),
         ],
       })
     );
+    }
 
     if (it.subPrompt) {
       blocks.push(
         new Paragraph({
           indent: { left: 320 },
           spacing: { after: 50 },
-          children: [new TextRun({ text: it.subPrompt, size: 20 })],
+          children: richRuns(
+            ex.type === "sentence-rewrite"
+              ? `→ ${it.subPrompt} ......................................................................................`
+              : it.subPrompt,
+            20
+          ),
         })
       );
     }
@@ -1211,19 +1264,32 @@ function renderExerciseToDocxBlocks(
           indent: { left: 320 },
           spacing: { after: 70 },
           children: it.options.flatMap((opt, idx) => [
+            ...(gapOnly && idx === 0
+              ? [new TextRun({ text: `${it.number}.   `, bold: true, size: 20 })]
+              : []),
             new TextRun({
               text: `${letters[idx]}. `,
               bold: true,
               size: 20,
               color: W.brand,
             }),
-            new TextRun({
-              text: `${opt}        `,
-              size: 20,
-            }),
+            ...(it.options!.some((o) => o.length > 28) && idx < it.options!.length - 1
+              ? [...richRuns(opt, 20), new TextRun({ text: "", break: 1 })]
+              : richRuns(`${opt}        `, 20)),
           ]),
         })
       );
+    }
+
+    if (ex.type === "writing-paragraph") {
+      for (let i = 0; i < 7; i++) {
+        blocks.push(
+          new Paragraph({
+            spacing: { before: 80 },
+            children: [new TextRun({ text: ".".repeat(150), size: 20, color: "475569" })],
+          })
+        );
+      }
     }
 
     if (ex.type === "reorder-words" || ex.type === "error-correction") {
@@ -1256,7 +1322,7 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
     new Paragraph({
       children: [
         new TextRun({
-          text: `LISTENING SCRIPT & ANSWER KEY — ${exam.branding.examTitle} (${exam.branding.variantLabel})`,
+          text: `LISTENING SCRIPT & ANSWER KEY — ${titleWithVariant(exam)}`,
           bold: true,
           size: 26,
           color: W.accent,

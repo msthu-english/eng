@@ -20,9 +20,9 @@ const vietnam = Be_Vietnam_Pro({
 });
 
 export const metadata: Metadata = {
-  title: "Ms Thư - English | Hệ thống Tạo Đề Thi Tiếng Anh Tiểu Học (Lớp 1–5)",
+  title: "Ms Thư - English | Hệ thống Tạo Đề Thi Tiếng Anh (Lớp 1–12)",
   description:
-    "Web SaaS tạo đề thi & phiếu bài tập Tiếng Anh Tiểu học Lớp 1–5 chuẩn Bộ GD&ĐT (Global Success, i-Learn Smart Start, Family and Friends) kèm Tranh minh họa, Audio Listening, PDF màu A4 & Word (.docx).",
+    "Web SaaS tạo đề thi & phiếu bài tập Tiếng Anh Lớp 1–12 chuẩn Bộ GD&ĐT (Global Success, i-Learn Smart Start, Family and Friends) kèm Tranh minh họa, Audio Listening, PDF màu A4 & Word (.docx).",
 };
 
 export default function RootLayout({

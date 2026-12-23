@@ -5,6 +5,7 @@ import {
 } from "@/lib/client/saas-store";
 import {
   EXERCISE_CATALOG,
+  SECONDARY_CATALOG,
   getPresetExercises,
   getRecommendedTheme,
 } from "@/lib/generator/presets";
@@ -40,6 +41,7 @@ import type {
   VocabCategory,
   VocabItem,
 } from "@/types/exam";
+import { buildSecondaryExercises } from "@/lib/generator/secondary-generator";
 
 const BADGE_PALETTE = [
   "#ef4444", // Red (Ex 1)
@@ -80,7 +82,7 @@ const CATEGORY_LABELS: Record<VocabCategory, string> = {
   phonics: "Words",
 };
 
-export { EXERCISE_CATALOG, getPresetExercises, getRecommendedTheme };
+export { EXERCISE_CATALOG, SECONDARY_CATALOG, getPresetExercises, getRecommendedTheme };
 
 function createRng(seedNum: number) {
   let s = seedNum >>> 0;
@@ -208,6 +210,8 @@ export interface GenerateExamOptions {
   variantIndex?: number; // 1, 2, 3...
   brandingOverrides?: Partial<ExamBranding>;
   useAiEnhancement?: boolean;
+  /** Cấp 2: các mã đề tạo cùng lúc dùng chung số này để không lấy trùng câu */
+  mixSeed?: number;
 }
 
 export async function generateExamVariant(
@@ -258,6 +262,18 @@ export async function generateExamVariant(
       ? opts.units[0].title.toUpperCase()
       : `UNITS ${opts.units[0].unitNumber}–${opts.units[opts.units.length - 1].unitNumber}`;
 
+  // Đề cương: ghi đúng các Unit đã chọn, Unit rời nhau thì liệt kê (Unit 1–3, 5)
+  const unitNumbers = opts.units.map((u) => u.unitNumber);
+  const unitRanges = unitNumbers
+    .filter((n) => !unitNumbers.includes(n - 1))
+    .map((from) => {
+      let to = from;
+      while (unitNumbers.includes(to + 1)) to++;
+      return from === to ? `${from}` : `${from}–${to}`;
+    })
+    .join(", ");
+  const outlineUnits = opts.units.length === 1 ? opts.units[0].title : `Unit ${unitRanges}`;
+
   const defaultTitle =
     opts.examType === "unit-15m"
       ? "ENGLISH 15-MINUTE TEST"
@@ -267,11 +283,14 @@ export async function generateExamVariant(
       ? `END-OF-SEMESTER ${opts.semester} TEST`
       : opts.examType === "handwriting"
       ? `ENGLISH HANDWRITING PRACTICE - GRADE ${opts.grade}`
-      : `SEMESTER ${opts.semester} REVIEW WORKSHEET`;
+      : `ĐỀ CƯƠNG ÔN TẬP TIẾNG ANH LỚP ${opts.grade}`;
 
+  const isSecondary = opts.grade >= 6;
   const defaultDuration =
     opts.examType === "unit-15m"
       ? 15
+      : isSecondary
+      ? 60
       : opts.examType === "review-outline"
       ? 60
       : 35;
@@ -280,7 +299,7 @@ export async function generateExamVariant(
     opts.reviewDensity ||
     (opts.examType === "review-outline" ? "extended" : "standard");
 
-  const defaultTotalScore = opts.examType === "unit-15m" ? 20 : 10;
+  const defaultTotalScore = opts.examType === "unit-15m" && !isSecondary ? 20 : 10;
 
   const branding: ExamBranding = {
     authorCredit:
@@ -293,6 +312,8 @@ export async function generateExamVariant(
       opts.brandingOverrides?.examSubtitle ||
       (opts.examType === "handwriting"
         ? `Luyện viết từ vựng tiếng Anh lớp ${opts.grade} - Học kỳ ${opts.semester}`
+        : opts.examType === "review-outline"
+        ? `Học kỳ ${opts.semester} • ${outlineUnits} • ${opts.bookMeta.shortName}`
         : `${unitLabel} • Grade ${opts.grade} (${opts.bookMeta.shortName})`),
     variantLabel: opts.brandingOverrides?.variantLabel || `Test ${variantIdx}`,
     durationMinutes: opts.brandingOverrides?.durationMinutes || defaultDuration,
@@ -308,7 +329,22 @@ export async function generateExamVariant(
   const exercises: ExamExercise[] = [];
   let exNum = 1;
 
-  for (const exType of chosenExercises) {
+  if (isSecondary) {
+    exercises.push(
+      ...buildSecondaryExercises({
+        units: opts.units,
+        types: chosenExercises,
+        examType: opts.examType,
+        density: activeDensity,
+        variantIndex: variantIdx,
+        mixSeed: opts.mixSeed ?? seedBase,
+        totalScore: branding.totalScore,
+        colors: BADGE_PALETTE,
+      })
+    );
+  }
+
+  for (const exType of isSecondary ? [] : chosenExercises) {
     const color = BADGE_PALETTE[(exNum - 1) % BADGE_PALETTE.length];
     const built = buildSingleExercise({
       exNum,
@@ -338,6 +374,7 @@ export async function generateExamVariant(
 
   // Optional LLM contextual polish for Reading / Dialogue when configured
   if (
+    !isSecondary &&
     opts.useAiEnhancement !== false &&
     settings.llmProvider !== "builtin" &&
     settings.llmApiKey.trim().length > 8

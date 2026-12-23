@@ -44,6 +44,25 @@ const WIDE_TYPES = new Set<ExerciseType>([
   "speaking-cues",
   "speech-bubble",
   "translate-vi-en",
+  "listen-mcq",
+  "listen-tf",
+  "pronunciation",
+  "notice-cloze",
+  "cloze-mcq",
+  "arrange-text",
+  "word-form",
+  "sentence-rewrite",
+  "writing-paragraph",
+  "speaking-topic",
+]);
+
+/** Dạng bài mỗi câu chiếm trọn một dòng, không chia hai cột. */
+const SINGLE_COLUMN_TYPES = new Set<ExerciseType>([
+  "notice-cloze",
+  "cloze-mcq",
+  "word-form",
+  "sentence-rewrite",
+  "writing-paragraph",
 ]);
 
 const PICTURE_GRID_TYPES = new Set<ExerciseType>([
@@ -83,15 +102,31 @@ function optionColumns(options: string[], narrow: boolean): string {
   return longest <= 5 && !narrow ? "grid-cols-4" : "grid-cols-2";
 }
 
-function OptionGrid({ options, narrow = false }: { options: string[]; narrow?: boolean }) {
+/** [..] trong câu phát âm là phần gạch chân. */
+function withUnderline(text: string): React.ReactNode {
+  return text.split(/(\[[^\]]+\])/).map((part, i) =>
+    part.startsWith("[") ? <u key={i} className="underline-offset-2">{part.slice(1, -1)}</u> : part
+  );
+}
+
+function OptionGrid({
+  options,
+  narrow = false,
+  across = false,
+}: {
+  options: string[];
+  narrow?: boolean;
+  across?: boolean;
+}) {
+  const columns = across ? "grid-cols-4" : optionColumns(options, narrow);
   return (
-    <div className={`mt-1 grid ${optionColumns(options, narrow)} gap-x-2 gap-y-1`}>
+    <div className={`${across ? "" : "mt-1"} grid ${columns} gap-x-2 gap-y-1`}>
       {options.map((opt, idx) => (
         <div key={idx} className="flex items-baseline gap-1.5">
           <span className="inline-flex items-center justify-center w-5 h-5 rounded-full border-[1.5px] border-ink/45 text-[11px] font-bold shrink-0">
             {"ABCD"[idx]}
           </span>
-          <span className="min-w-0">{opt}</span>
+          <span className="min-w-0">{withUnderline(opt)}</span>
         </div>
       ))}
     </div>
@@ -212,6 +247,8 @@ export function A4ExamPaper({
     return <HandwritingPaper exam={exam} editMode={editMode} onUpdateExam={onUpdateExam} />;
   }
 
+  // Đề cương chỉ có tựa đề, lớp, Unit, chương trình: không mã đề, thời gian, ô điểm
+  const isOutline = exam.examType === "review-outline";
   const wideIds = findWideExercises(exam.exercises);
   const listeningExercises = exam.exercises.filter((e) => e.part === "LISTENING");
 
@@ -253,7 +290,7 @@ export function A4ExamPaper({
 
           <header className="avoid-break">
             <div className="rounded-3xl bg-sun flex items-center gap-4 px-5 py-3.5">
-              <div className="flex-1 min-w-0">
+              <div className={`flex-1 min-w-0 ${isOutline ? "text-center" : ""}`}>
                 <h1 className="font-display font-extrabold text-[27px] leading-[1.1]">
                   <Editable
                     edit={editMode}
@@ -270,6 +307,7 @@ export function A4ExamPaper({
                 </p>
               </div>
               <div className="shrink-0 flex items-center gap-3">
+                {!isOutline && (
                 <div className="text-right">
                   <div className="font-display font-bold text-[17px] leading-tight">
                     {branding.variantLabel}
@@ -279,6 +317,7 @@ export function A4ExamPaper({
                     {branding.durationMinutes} minutes
                   </div>
                 </div>
+                )}
                 {qrDataUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={qrDataUrl} alt="Mã QR file nghe" className="w-16 h-16 rounded-lg" />
@@ -286,6 +325,7 @@ export function A4ExamPaper({
               </div>
             </div>
 
+            {!isOutline && (
             <div className="flex items-end gap-5 mt-3 font-semibold">
               {(
                 [
@@ -305,6 +345,7 @@ export function A4ExamPaper({
                 </div>
               )}
             </div>
+            )}
           </header>
 
           <div className="grid grid-cols-2 gap-x-6 gap-y-5 mt-5 items-start flex-1 content-start">
@@ -345,6 +386,9 @@ export function A4ExamPaper({
 
                 {ex.readingPassage && (
                   <div className="mb-3 px-4 py-3 rounded-2xl bg-brand-soft text-[14px] leading-relaxed whitespace-pre-line">
+                    {ex.passageTitle && (
+                      <div className="font-display font-bold text-center text-[15px]">{ex.passageTitle}</div>
+                    )}
                     {editMode ? (
                       <textarea
                         value={ex.readingPassage}
@@ -396,7 +440,7 @@ export function A4ExamPaper({
             </div>
             <div className="text-right shrink-0 font-semibold">
               <div className="font-display font-bold text-[17px] text-sun">
-                {branding.variantLabel}
+                {!isOutline && branding.variantLabel}
               </div>
               {credit}
             </div>
@@ -463,7 +507,14 @@ export function A4ExamPaper({
           </section>
 
           <footer className="mt-4 pt-2 border-t-2 border-sun flex justify-between text-[12px] font-semibold">
-            <span>Tài liệu kiểm tra đánh giá Tiếng Anh Tiểu học (Lớp 1–5)</span>
+            <span>
+              Tài liệu kiểm tra đánh giá Tiếng Anh{" "}
+              {exam.grade >= 10
+                ? `THPT (Lớp ${exam.grade})`
+                : exam.grade >= 6
+                ? `THCS (Lớp ${exam.grade})`
+                : "Tiểu học (Lớp 1–5)"}
+            </span>
             <span>Nguồn: {credit}</span>
           </footer>
         </div>
@@ -728,8 +779,62 @@ function ExerciseBody({
     );
   }
 
+  if (ex.type === "notice-cloze" || ex.type === "cloze-mcq") {
+    return (
+      <div>
+        {ex.items.map((it) => (
+          <div
+            key={it.id}
+            className="py-1.5 border-b border-ink/12 avoid-break flex items-baseline gap-2"
+          >
+            <ItemNumber>{it.number}.</ItemNumber>
+            <div className="flex-1 min-w-0">
+              <OptionGrid options={it.options || []} across />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (ex.type === "sentence-rewrite") {
+    return (
+      <div>
+        {ex.items.map((it) => (
+          <div key={it.id} className="py-1.5 avoid-break">
+            <div className="flex gap-2 font-semibold">
+              <ItemNumber>{it.number}.</ItemNumber>
+              <span className="flex-1 min-w-0">{promptOf(it)}</span>
+            </div>
+            <div className="flex items-end gap-2 pl-[1.9em] mt-1">
+              <span className="shrink-0">&rarr; {it.subPrompt}</span>
+              <WritingLine className="flex-1" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (ex.type === "writing-paragraph") {
+    return (
+      <div>
+        {ex.items.map((it) => (
+          <div key={it.id}>
+            <div className="font-semibold">{promptOf(it)}</div>
+            <div className="whitespace-pre-line mt-1">{it.subPrompt}</div>
+            {Array.from({ length: 7 }, (_, i) => (
+              <WritingLine key={i} />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  const isTopic = ex.type === "arrange-text" || ex.type === "speaking-topic";
   return (
-    <div className={wide ? "grid grid-cols-2 gap-x-6" : ""}>
+    <div className={wide && !SINGLE_COLUMN_TYPES.has(ex.type) ? "grid grid-cols-2 gap-x-6" : ""}>
       {ex.items.map((it) => ex.type === "mcq" && it.visualKey ? (
         <div
           key={it.id}
@@ -744,15 +849,19 @@ function ExerciseBody({
         </div>
       ) : (
         <div key={it.id} className="py-2 border-b border-ink/12 avoid-break">
-          <div className="flex items-center gap-2">
+          <div className={`flex ${isTopic ? "items-start" : "items-center"} gap-2`}>
             <ItemNumber>{it.number}.</ItemNumber>
             {ex.type === "look-tick-cross" && picture(it, "w-16 h-16 shrink-0")}
             <div className="whitespace-pre-line flex-1 min-w-0 font-semibold">
               {promptOf(it)}
-              {it.subPrompt && <div>{withBlanks(it.subPrompt)}</div>}
+              {it.subPrompt && (
+                <div className={isTopic ? "font-normal" : ""}>
+                  {withBlanks(it.subPrompt)}
+                </div>
+              )}
             </div>
             {ex.type === "look-tick-cross" && <AnswerBox />}
-            {ex.type === "reading-tf" && (
+            {(ex.type === "reading-tf" || ex.type === "listen-tf") && (
               <div className="flex gap-1.5 shrink-0 font-bold">
                 {["True", "False"].map((label) => (
                   <span key={label} className="px-2.5 py-0.5 rounded-full border-[1.5px] border-ink/45">
@@ -780,9 +889,33 @@ function ExerciseBody({
 }
 
 function TheoryBody({ ex, pageBreaks }: { ex: ExamExercise; pageBreaks?: string[] }) {
+  const isSecondary = Boolean(ex.theoryVocab?.[0]?.pos);
   return (
     <div className="space-y-4">
-      {ex.theoryVocab && ex.theoryVocab.length > 0 && (
+      {isSecondary && (
+        <div>
+          <h4 className="font-bold text-[14px] mb-1">Vocabulary (từ vựng)</h4>
+          {Array.from(new Set(ex.theoryVocab!.map((v) => v.unitTitle))).map((unitTitle) => (
+            <div key={unitTitle} className="mb-3">
+              <div className="font-display font-bold text-[13.5px] text-brand mb-1">{unitTitle}</div>
+              <div className="grid grid-cols-2 gap-x-6">
+                {ex.theoryVocab!
+                  .filter((v) => v.unitTitle === unitTitle)
+                  .map((v) => (
+                    <div key={v.stt} className="py-1 border-b border-ink/12 avoid-break">
+                      <strong className="text-brand">{v.word}</strong>{" "}
+                      <span className="text-ink/70">
+                        ({v.pos}) {v.phonics}
+                      </span>{" "}
+                      {v.meaningVi}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!isSecondary && ex.theoryVocab && ex.theoryVocab.length > 0 && (
         <div>
           <h4 className="font-bold text-[14px] mb-2">Vocabulary: {ex.theoryUnitTitle}</h4>
           <div className="grid grid-cols-4 gap-x-3 gap-y-3">
@@ -812,11 +945,13 @@ function TheoryBody({ ex, pageBreaks }: { ex: ExamExercise; pageBreaks?: string[
           data-break-id={`${ex.id}:patterns`}
           className={pageBreaks?.includes(`${ex.id}:patterns`) ? "force-break" : ""}
         >
-          <h4 className="font-bold text-[14px] mb-1.5">Sentence patterns (mẫu câu trọng tâm)</h4>
+          <h4 className="font-bold text-[14px] mb-1.5">
+            {isSecondary ? "Grammar (ngữ pháp trọng tâm)" : "Sentence patterns (mẫu câu trọng tâm)"}
+          </h4>
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-brand-soft text-left">
-                {["Mẫu câu", "Cách dùng", "Ví dụ"].map((h) => (
+                {[isSecondary ? "Cấu trúc" : "Mẫu câu", "Cách dùng", "Ví dụ"].map((h) => (
                   <th key={h} className="px-3 py-1.5 font-bold first:rounded-l-xl last:rounded-r-xl">
                     {h}
                   </th>

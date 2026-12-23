@@ -139,11 +139,64 @@ export const EXERCISE_CATALOG: {
   },
 ];
 
+/** Dạng bài lớp 6 trở lên. */
+export const SECONDARY_CATALOG: typeof EXERCISE_CATALOG = (
+  [
+    ["unit-theory", "Tổng hợp từ vựng và ngữ pháp theo Unit", "THEORY"],
+    ["listen-mcq", "Listening 1: Nghe hội thoại, chọn A, B, C", "LISTENING"],
+    ["listen-tf", "Listening 2: Nghe đoạn nói, True / False", "LISTENING"],
+    ["pronunciation", "Phát âm và trọng âm", "READING_WRITING"],
+    ["mcq", "Trắc nghiệm từ vựng, ngữ pháp, giao tiếp", "READING_WRITING"],
+    ["notice-cloze", "Điền từ vào thông báo", "READING_WRITING"],
+    ["cloze-mcq", "Điền từ vào đoạn văn (chọn A, B, C, D)", "READING_WRITING"],
+    ["reading-mcq", "Đọc hiểu, chọn A, B, C, D", "READING_WRITING"],
+    ["arrange-text", "Sắp xếp câu thành hội thoại, thư, đoạn văn", "READING_WRITING"],
+    ["word-form", "Viết dạng đúng của từ", "READING_WRITING"],
+    ["reorder-words", "Sắp xếp từ thành câu", "READING_WRITING"],
+    ["sentence-rewrite", "Viết lại câu giữ nguyên nghĩa", "READING_WRITING"],
+    ["writing-paragraph", "Viết đoạn văn 40–60 từ (có bài mẫu)", "READING_WRITING"],
+    ["speaking-topic", "Chủ đề nói", "SPEAKING"],
+  ] as const
+).map(([type, labelVi, skill]) => ({ type, labelVi, skill, recommendedGrades: [6] }));
+
+function getSecondaryPreset(examType: ExamType): ExerciseType[] {
+  if (examType === "unit-15m") return ["pronunciation", "mcq", "cloze-mcq", "sentence-rewrite"];
+  if (examType === "review-outline") {
+    return [
+      "unit-theory",
+      "pronunciation",
+      "mcq",
+      "word-form",
+      "notice-cloze",
+      "cloze-mcq",
+      "reading-mcq",
+      "arrange-text",
+      "reorder-words",
+      "sentence-rewrite",
+      "writing-paragraph",
+    ];
+  }
+  // Giữa kì, cuối kì: 40 câu, 10 điểm
+  return [
+    "listen-mcq",
+    "listen-tf",
+    "pronunciation",
+    "mcq",
+    "notice-cloze",
+    "cloze-mcq",
+    "reading-mcq",
+    "word-form",
+    "reorder-words",
+    "sentence-rewrite",
+  ];
+}
+
 export function getPresetExercises(
   grade: GradeLevel,
   examType: ExamType
 ): ExerciseType[] {
   if (examType === "handwriting") return ["handwriting-trace"];
+  if (grade >= 6) return getSecondaryPreset(examType);
   if (examType === "unit-15m") {
     if (grade <= 2) {
       return [

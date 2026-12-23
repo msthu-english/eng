@@ -10,6 +10,7 @@ import {
   FAMILY_AND_FRIENDS_META,
   FAMILY_AND_FRIENDS_UNITS,
 } from "@/lib/curriculum/family-and-friends";
+import { SECONDARY_UNITS } from "@/lib/curriculum/secondary";
 import type {
   BookSeriesId,
   BookSeriesMeta,
@@ -39,6 +40,7 @@ export const BOOK_SERIES_LIST: BookSeriesMeta[] = [
   CUSTOM_BOOK_META,
 ];
 
+/** Chỉ các Unit tiểu học. Unit lớp 6 trở lên ở SECONDARY_UNITS, ra đề bằng secondary-generator. */
 export const ALL_CURRICULUM_UNITS: CurriculumUnit[] = [
   ...GLOBAL_SUCCESS_UNITS,
   ...SMART_START_UNITS,
@@ -56,7 +58,7 @@ export function getUnitsByFilter(filter: {
   grade?: GradeLevel;
   semester?: Semester;
 }): CurriculumUnit[] {
-  return ALL_CURRICULUM_UNITS.filter((u) => {
+  return [...ALL_CURRICULUM_UNITS, ...SECONDARY_UNITS].filter((u) => {
     if (u.bookId !== filter.bookId) return false;
     if (filter.grade && u.grade !== filter.grade) return false;
     if (filter.semester && u.semester !== filter.semester) return false;
@@ -69,7 +71,7 @@ export function getUnitsByIds(
   unitIds: string[]
 ): CurriculumUnit[] {
   const set = new Set(unitIds);
-  return ALL_CURRICULUM_UNITS.filter(
+  return [...ALL_CURRICULUM_UNITS, ...SECONDARY_UNITS].filter(
     (u) => u.bookId === bookId && set.has(u.id)
   ).sort((a, b) => a.unitNumber - b.unitNumber);
 }

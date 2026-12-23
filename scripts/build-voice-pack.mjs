@@ -15,6 +15,7 @@ const bundled = await build({
   stdin: {
     contents: `
       export { ALL_CURRICULUM_UNITS, BOOK_SERIES_LIST } from "@/lib/curriculum";
+      export { SECONDARY_UNITS } from "@/lib/curriculum/secondary";
       export * from "@/lib/generator/vocab-sentence";
       export { ROLE_VOICES, dialogueRoles, splitSentences, voiceClipPath } from "@/lib/media/voice-lines";`,
     resolveDir: root,
@@ -82,6 +83,15 @@ for (const book of m.BOOK_SERIES_LIST) {
         add(a, p.answer);
       }
     }
+  }
+}
+
+// Lớp 6 trở lên: hội thoại và đoạn nói soạn sẵn
+add("narrator", "Listen and choose the correct answer A, B or C.");
+add("narrator", "Listen and decide if the statements are True or False.");
+for (const unit of m.SECONDARY_UNITS) {
+  for (const t of [...unit.secondary.talks, ...unit.secondary.monologues]) {
+    for (const turn of t.turns) add(turn.role, turn.text);
   }
 }
 

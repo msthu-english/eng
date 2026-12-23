@@ -64,6 +64,10 @@ export function dialogueRoles(nameA: string, nameB: string): [VoiceRole, VoiceRo
 
 /** Toàn bộ lời đọc của một bài: đủ mọi câu, mỗi lượt lời một giọng. */
 export function buildListeningScript(exercise: ExamExercise): ScriptItem[] {
+  // Bài nghe cả đoạn (cấp 2): đọc liền mạch, không đọc "Number 1"
+  if (exercise.listeningTurns) {
+    return [{ number: 0, turns: exercise.listeningTurns.map(({ role, text }) => ({ role, text })) }];
+  }
   if (exercise.type === "dialogue-complete") {
     const [roleA, roleB] = dialogueRoles(
       exercise.dialogueSpeakerA || "Nam",

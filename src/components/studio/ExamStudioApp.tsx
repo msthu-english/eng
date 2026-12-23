@@ -65,6 +65,7 @@ import {
 } from "@/lib/generator/exam-generator";
 import {
   EXERCISE_CATALOG,
+  SECONDARY_CATALOG,
   getPresetExercises,
 } from "@/lib/generator/presets";
 import type {
@@ -190,6 +191,8 @@ export function ExamStudioApp() {
       setSelectedUnitIds(
         examType === "unit-15m"
           ? [units[0].id]
+          : grade >= 6
+          ? units.slice(0, examType === "midterm" ? 3 : units.length).map((u) => u.id)
           : units.slice(0, Math.min(5, units.length)).map((u) => u.id)
       );
     } else {
@@ -204,6 +207,7 @@ export function ExamStudioApp() {
     const nextType: ExamType =
       requestedType === "handwriting" && nextGrade > 2 ? "unit-15m" : requestedType;
     setGrade(nextGrade);
+    if (nextGrade >= 6) setBookId("global-success");
     setExamType(nextType);
     setExerciseTypes(getPresetExercises(nextGrade, nextType));
     setReviewDensity(nextType === "review-outline" ? "extended" : "standard");
@@ -239,6 +243,7 @@ export function ExamStudioApp() {
       }
 
       const generatedList: GeneratedExam[] = [];
+      const mixSeed = Date.now();
       for (let v = 1; v <= variantCount; v++) {
         const built = await generateExamVariant({
           bookMeta,
@@ -250,6 +255,7 @@ export function ExamStudioApp() {
           theme: paperTheme,
           exerciseTypes,
           variantIndex: v,
+          mixSeed,
           brandingOverrides: {
             authorCredit: authorCredit.trim() || "Ms Thư - English",
             schoolName: schoolName.trim(),
@@ -625,7 +631,7 @@ export function ExamStudioApp() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `De_Thi_${activeExam.bookId}_Lop${activeExam.grade}_${activeExam.branding.variantLabel}_MsThu.docx`;
+      a.download = `${activeExam.examType === "review-outline" ? "De_Cuong" : "De_Thi"}_${activeExam.bookId}_Lop${activeExam.grade}_${activeExam.branding.variantLabel}_MsThu.docx`;
       a.click();
       URL.revokeObjectURL(url);
     } finally {
@@ -731,9 +737,13 @@ export function ExamStudioApp() {
   };
 
   const toggleExerciseType = (t: ExerciseType) => {
-    setExerciseTypes((prev) =>
-      prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]
-    );
+    setExerciseTypes((prev) => {
+      const next = prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t];
+      // Đề cấp 2 giữ thứ tự nghe, ngôn ngữ, đọc, viết
+      return grade >= 6
+        ? SECONDARY_CATALOG.map((c) => c.type).filter((x) => next.includes(x))
+        : next;
+    });
   };
 
   return (
@@ -812,7 +822,12 @@ export function ExamStudioApp() {
             <select
               id="book"
               value={bookId}
-              onChange={(e) => setBookId(e.target.value as BookSeriesId)}
+              onChange={(e) => {
+                const next = e.target.value as BookSeriesId;
+                setBookId(next);
+                // Lớp 6 trở lên chỉ có sách Global Success
+                if (next !== "global-success" && grade >= 6) handleExamTypeOrGradeChange(5, examType);
+              }}
               className={`${fieldClass} font-semibold cursor-pointer`}
             >
               {BOOK_SERIES_LIST.map((b) => (
@@ -830,15 +845,15 @@ export function ExamStudioApp() {
 
           <section className="space-y-2">
             <h2 className="studio-heading">Lớp và học kỳ</h2>
-            <div className="grid grid-cols-5 gap-2">
-              {([1, 2, 3, 4, 5] as GradeLevel[]).map((g) => (
+            <div className="grid grid-cols-6 gap-2">
+              {([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as GradeLevel[]).map((g) => (
                 <button
                   key={g}
                   type="button"
                   aria-label={`Lớp ${g}`}
                   aria-pressed={grade === g}
                   onClick={() => handleExamTypeOrGradeChange(g, examType)}
-                  className={`h-14 rounded-2xl font-display font-extrabold text-2xl transition cursor-pointer ${
+                  className={`h-12 rounded-2xl font-display font-extrabold text-xl transition cursor-pointer ${
                     grade === g
                       ? "bg-sun text-ink -translate-y-0.5 shadow-[0_4px_0_var(--color-sun-dark)]"
                       : "bg-brand-soft text-brand hover:bg-brand/15"
@@ -848,6 +863,9 @@ export function ExamStudioApp() {
                 </button>
               ))}
             </div>
+            {grade >= 6 && (
+              <p className="text-[13px] text-ink/65">Lớp 6–12 dùng sách Global Success.</p>
+            )}
             <Segmented
               label="Học kỳ"
               options={[
@@ -865,8 +883,8 @@ export function ExamStudioApp() {
               {(
                 [
                   ["unit-15m", "Phiếu 15 phút", "Theo từng Unit"],
-                  ["midterm", "Giữa học kỳ", "Đề kiểm tra"],
-                  ["final", "Cuối học kỳ", "Đủ 4 kỹ năng"],
+                  ["midterm", "Giữa học kỳ", grade >= 6 ? "40 câu, 60 phút" : "Đề kiểm tra"],
+                  ["final", "Cuối học kỳ", grade >= 6 ? "40 câu, 60 phút" : "Đủ 4 kỹ năng"],
                   ["review-outline", "Đề cương", "Ôn tập"],
                   ...(grade <= 2
                     ? ([["handwriting", "Luyện viết", "Tô chữ, lớp 1–2"]] as const)
@@ -1081,7 +1099,7 @@ export function ExamStudioApp() {
             </button>
             {showMatrixPicker && (
               <div className="max-h-72 overflow-y-auto p-2 border-t border-ink/10">
-                {EXERCISE_CATALOG.map((item) => (
+                {(grade >= 6 ? SECONDARY_CATALOG : EXERCISE_CATALOG).map((item) => (
                   <label
                     key={item.type}
                     className="flex items-start gap-3 px-2 py-2 rounded-lg hover:bg-brand-soft cursor-pointer"
@@ -1152,7 +1170,7 @@ export function ExamStudioApp() {
                     });
                   }
                 }}
-                placeholder="VD: TRƯỜNG TIỂU HỌC KIM ĐỒNG"
+                placeholder="VD: TRƯỜNG THCS KIM ĐỒNG"
                 className={fieldClass}
               />
             </div>

@@ -52,10 +52,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <div className="p-6 lg:p-12 lg:pb-8 flex-1 flex flex-col justify-center">
           <p className="font-display font-bold text-xl text-brand">Ms Thư - English</p>
           <h1 className="font-display font-extrabold text-4xl lg:text-5xl leading-[1.1] mt-2 max-w-[14ch]">
-            Tạo đề tiếng Anh tiểu học
+            Tạo đề tiếng Anh lớp 1–12
           </h1>
           <p className="text-base lg:text-lg mt-3 max-w-[46ch]">
-            Global Success, i-Learn Smart Start, Family and Friends từ lớp 1 đến lớp 5.
+            Tiểu học: Global Success, i-Learn Smart Start, Family and Friends. Lớp 6–12: Global Success.
             Có tranh, file nghe đọc 2 lần, đáp án, bản in A4 và bản Word để sửa.
           </p>
         </div>

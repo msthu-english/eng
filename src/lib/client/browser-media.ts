@@ -414,7 +414,7 @@ export async function synthesizeDoubleReadExerciseWav(
   try {
     const script = buildListeningScript(exercise);
     const linesToSpeak = script.map(
-      (it) => `Number ${it.number}. ${it.turns.map((t) => t.text).join(" ")}`
+      (it) => `${it.number ? `Number ${it.number}. ` : ""}${it.turns.map((t) => t.text).join(" ")}`
     );
 
     // Quick Tier 1 check: only attempt VoiceStudio if running locally or fast reachable
@@ -423,7 +423,8 @@ export async function synthesizeDoubleReadExerciseWav(
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1";
 
-    if (isLocalPage && settings.voiceStudioEnabled) {
+    // VoiceStudio chỉ đọc một giọng, bài hội thoại cả đoạn cần mỗi người một giọng
+    if (isLocalPage && settings.voiceStudioEnabled && !exercise.listeningTurns) {
       const vsOnline = await probeLocalService(settings.voiceStudioUrl);
       if (vsOnline) {
         const vsResult = await trySynthesizeWithVoiceStudio(
@@ -532,7 +533,9 @@ async function synthesizeWithKokoro(
   const body: Float32Array[] = [];
   for (let i = 0; i < script.length; i++) {
     onProgress?.(`${label} (Câu ${i + 1}/${script.length})...`);
-    body.push(await say(`Number ${script[i].number}.`, "narrator"), makeSilence24k(0.7));
+    if (script[i].number) {
+      body.push(await say(`Number ${script[i].number}.`, "narrator"), makeSilence24k(0.7));
+    }
     for (let t = 0; t < script[i].turns.length; t++) {
       const { role, text } = script[i].turns[t];
       const sentences = splitSentences(text);
@@ -548,6 +551,8 @@ async function synthesizeWithKokoro(
   const again = await say("Now, listen again.", "narrator");
   const chime = makeChime24k();
   const pause = makeSilence24k(1);
+  // Bài nghe cả đoạn: chừa thời gian đọc câu hỏi trước khi nghe
+  if (exercise.listeningTurns) intro.push(makeSilence24k(10));
   return URL.createObjectURL(
     encodeWav24kMono([
       chime, pause, ...intro, pause, ...body,
@@ -719,7 +724,9 @@ export async function buildBrowserExamZipBlob(
 
   const txtLines: string[] = [
     `============================================================`,
-    `${exam.branding.examTitle} (${exam.branding.variantLabel})`,
+    exam.examType === "review-outline"
+      ? exam.branding.examTitle
+      : `${exam.branding.examTitle} (${exam.branding.variantLabel})`,
     `${exam.branding.examSubtitle}`,
     `Nguồn biên soạn: ${exam.branding.authorCredit || "Ms Thư - English"}`,
     `============================================================`,
