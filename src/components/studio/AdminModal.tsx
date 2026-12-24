@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Cpu,
+  CalendarDays,
   Database,
   Plus,
   Settings,
@@ -12,6 +13,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { SeasonSettings } from "@/components/studio/season/SeasonSettings";
 import { probeLocalService } from "@/lib/client/browser-media";
 import {
   clientAdminCreateUser,
@@ -39,7 +41,7 @@ interface AdminModalProps {
 
 export function AdminModal({ currentUser, onClose }: AdminModalProps) {
   const isAdmin = currentUser.role === "ADMIN";
-  const [tab, setTab] = useState<"users" | "settings" | "import">(
+  const [tab, setTab] = useState<"users" | "settings" | "seasons" | "import">(
     isAdmin ? "users" : "import"
   );
 
@@ -203,6 +205,18 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
               >
                 <Settings className="w-4 h-4" />
                 Cấu Hình ComfyUI / VoiceStudio / AI
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("seasons")}
+                className={`px-4 py-2 text-xs font-bold rounded-t-xl border-b-2 flex items-center gap-1.5 cursor-pointer ${
+                  tab === "seasons"
+                    ? "border-brand text-brand bg-white"
+                    : "border-transparent text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <CalendarDays className="w-4 h-4" />
+                Giao Diện Theo Mùa
               </button>
             </>
           )}
@@ -565,6 +579,8 @@ export function AdminModal({ currentUser, onClose }: AdminModalProps) {
               </button>
             </form>
           )}
+
+          {tab === "seasons" && isAdmin && <SeasonSettings onPreview={onClose} />}
 
           {tab === "import" && (
             <form onSubmit={handleImportSubmit} className="space-y-4">

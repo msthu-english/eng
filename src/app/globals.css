@@ -75,63 +75,121 @@ body {
   page-break-inside: avoid;
 }
 
-/* Giao diện Noel: chỉ đổi màu app, tờ đề A4 giữ màu gốc */
-html.noel {
+/* Giao diện theo mùa: chỉ đổi màu app, tờ đề A4 giữ màu gốc */
+html[data-season="tet"] {
+  --color-brand: #a31d14;
+  --color-brand-dark: #7d130c;
+  --color-brand-soft: #fdeeea;
+  --color-canvas: #7a120c;
+  --season-accent: #ffd257;
+  --season-header: linear-gradient(#c4261a, #961710);
+  --season-sky: radial-gradient(70% 60% at 80% 0%, #c93220, transparent 72%), #82150e;
+}
+html[data-season="women"] {
+  --color-brand: #b02a56;
+  --color-brand-dark: #8c1d42;
+  --color-brand-soft: #fdeef2;
+  --color-canvas: #fbdbe2;
+  --season-accent: #b02a56;
+  --season-header: linear-gradient(#c9396a, #a82452);
+  --season-sky: linear-gradient(#fde9ea, #fad3dc);
+}
+html[data-season="summer"] {
+  --color-brand: #0b6b99;
+  --color-brand-dark: #07527a;
+  --color-brand-soft: #e6f5fb;
+  --color-canvas: #a5e0f3;
+  --season-accent: #b8361f;
+  --season-header: linear-gradient(#0d7eb0, #086692);
+  --season-sky: linear-gradient(#8fd9f3, #d5f3fa);
+}
+html[data-season="school"] {
+  --color-brand: #1d5a49;
+  --color-brand-dark: #134336;
+  --color-brand-soft: #e7f3ee;
+  --color-canvas: #1f4d40;
+  --season-accent: #ffd257;
+  --season-header: linear-gradient(#2a6f5a, #1c5242);
+  --season-sky: radial-gradient(80% 70% at 50% 20%, #2b6656, transparent 80%), #1d483c;
+}
+html[data-season="midautumn"] {
+  --color-brand: #2f3a8c;
+  --color-brand-dark: #212a6b;
+  --color-brand-soft: #ecedfa;
+  --color-canvas: #151b4a;
+  --season-accent: #ffd257;
+  --season-header: linear-gradient(#333f96, #232c72);
+  --season-sky: radial-gradient(70% 60% at 75% 40%, #35429a, transparent 75%), #141a48;
+}
+html[data-season="halloween"] {
+  --color-brand: #5b2d8a;
+  --color-brand-dark: #42206a;
+  --color-brand-soft: #f2ebfa;
+  --color-canvas: #22103a;
+  --season-accent: #ffb04a;
+  --season-header: linear-gradient(#5c2e8c, #3f1f66);
+  --season-sky: radial-gradient(70% 60% at 75% 50%, #5d2c7f, transparent 75%), #210f38;
+}
+html[data-season="teachers"] {
+  --color-brand: #0f5f6e;
+  --color-brand-dark: #0a4753;
+  --color-brand-soft: #e6f2f4;
+  --color-canvas: #10515e;
+  --season-accent: #ffcf6b;
+  --season-header: linear-gradient(#136c7c, #0c515e);
+  --season-sky: radial-gradient(70% 60% at 85% 0%, #1f8293, transparent 72%), #0f4e5b;
+}
+html[data-season="noel"] {
   --color-brand: #10503b;
   --color-brand-dark: #0e402e;
   --color-brand-soft: #e6f2ec;
   --color-canvas: #0b2229;
+  --season-accent: #ffc93c;
+  --season-header: linear-gradient(#b8231c, #951813);
+  --season-sky: radial-gradient(70% 55% at 85% 0%, rgb(38 128 96 / 0.55), transparent 70%), radial-gradient(60% 50% at 10% 100%, rgb(176 52 38 / 0.38), transparent 70%), #0b2229;
 }
-:where(html.noel) [data-paper-theme] {
+:where(html[data-season]) [data-paper-theme] {
   --color-brand: #2340c7;
   --color-brand-dark: #182c8f;
   --color-brand-soft: #eceffd;
 }
-.noel-sky {
-  background: 
-    radial-gradient(70% 55% at 85% 0%, rgb(38 128 96 / 0.55), transparent 70%),
-    radial-gradient(60% 50% at 10% 100%, rgb(176 52 38 / 0.38), transparent 70%),
-    #0b2229;
+.season-sky {
+  background: var(--season-sky);
 }
-html.noel .noel-header {
-  background: linear-gradient(#b8231c, #951813);
+html[data-season] .season-header {
+  background: var(--season-header);
 }
 /* Tuyết đọng trên nút chính */
-html.noel .noel-snowcap {
+html[data-season="noel"] .season-button {
   position: relative;
   overflow: hidden;
 }
-html.noel .noel-snowcap::before {
+html[data-season="noel"] .season-button::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
   height: 18px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='18'%3E%3Cpath transform='translate(0 1)' fill='%23fff' d='M0 0H150V5C142 5 140 11 131 11S120 4 110 4 100 8 91 8 82 3 71 3 60 13 48 13 37 4 27 4 18 8 11 8 6 5 0 5Z'/%3E%3C/svg%3E") 0 -1px repeat-x;
 }
-.noel-crystal {
-  border-radius: 0 !important;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round'%3E%3Cg id='a'%3E%3Cpath d='M0-11V11M-3-9L0-6 3-9M-3 9L0 6 3 9'/%3E%3C/g%3E%3Cuse href='%23a' transform='rotate(60)'/%3E%3Cuse href='%23a' transform='rotate(120)'/%3E%3C/svg%3E") center / contain no-repeat !important;
-}
-.noel-flake {
+.season-fall {
   position: absolute;
-  border-radius: 50%;
-  background: #ffffff;
+  overflow: visible;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .noel-flake {
-    top: -12px !important;
-    animation: noel-fall var(--fall) linear var(--wait) infinite;
+  .season-fall {
+    top: -30px !important;
+    animation: season-fall var(--fall) linear var(--wait) infinite;
   }
-  .noel-bulb {
-    animation: noel-glow 2.8s ease-in-out infinite;
+  .season-blink {
+    animation: season-blink 2.8s ease-in-out infinite;
   }
 }
-@keyframes noel-fall {
+@keyframes season-fall {
   to {
-    transform: translate(var(--drift), 105vh) rotate(200deg);
+    transform: translate(var(--drift), 110vh) rotate(200deg);
   }
 }
-@keyframes noel-glow {
+@keyframes season-blink {
   50% {
     opacity: 0.45;
   }

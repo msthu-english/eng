@@ -13,9 +13,9 @@ const andika = Andika({
   weight: ["400"],
   variable: "--font-andika",
 });
-// Chữ viết tay cho lời chúc Noel, chỉ tải khi giao diện Noel hiện
+// Chữ viết tay cho lời chúc theo mùa, chỉ tải khi lời chúc hiện
 const script = Dancing_Script({
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
   weight: ["700"],
   variable: "--font-dancing",
   preload: false,

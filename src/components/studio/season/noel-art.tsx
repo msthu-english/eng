@@ -1,52 +1,13 @@
 "use client";
 
-import React, { useLayoutEffect, useState } from "react";
-
-const NOEL_KEY = "msthu_noel_off";
-
-/** Mùa Noel: 1/12 đến hết 5/1. Ngoài mùa app tự về giao diện thường. */
-function isNoelSeason(d = new Date()) {
-  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 5);
-}
-
-export function useNoel() {
-  const [inSeason, setInSeason] = useState(false);
-  const [off, setOff] = useState(false);
-  // Đặt trước khi vẽ để không nháy màu cũ lúc mở trang
-  useLayoutEffect(() => {
-    setInSeason(isNoelSeason());
-    setOff(localStorage.getItem(NOEL_KEY) === "1");
-  }, []);
-  const noel = inSeason && !off;
-  useLayoutEffect(() => {
-    document.documentElement.classList.toggle("noel", noel);
-  }, [noel]);
-  const toggleNoel = () => {
-    localStorage.setItem(NOEL_KEY, off ? "0" : "1");
-    setOff(!off);
-  };
-  return { inSeason, noel, toggleNoel };
-}
+import React from "react";
 
 // Số "ngẫu nhiên" cố định theo số thứ tự để mỗi lần vẽ lại hình không nhảy chỗ
-const rnd = (n: number) => {
+export const rnd = (n: number) => {
   const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
-const f1 = (n: number) => n.toFixed(1);
-
-const FLAKES = Array.from({ length: 70 }, (_, i) => {
-  const crystal = i % 6 === 0;
-  return {
-    crystal,
-    left: rnd(i) * 100,
-    size: crystal ? 14 + rnd(i + 200) * 12 : 3 + rnd(i + 200) * 5,
-    duration: 12 + rnd(i + 400) * 14,
-    delay: -rnd(i + 600) * 26,
-    drift: (rnd(i + 800) - 0.5) * 120,
-    opacity: crystal ? 0.55 : 0.5 + rnd(i + 900) * 0.45,
-  };
-});
+export const f1 = (n: number) => n.toFixed(1);
 
 /** Màu dùng chung cho quả châu, sao và ánh đèn. */
 function NoelDefs({ id }: { id: string }) {
@@ -141,7 +102,7 @@ function Gift({ x, w, h, box, ribbon }: { x: number; w: number; h: number; box: 
   );
 }
 
-function Tree({ className }: { className: string }) {
+export function NoelTree({ className }: { className: string }) {
   const id = React.useId();
   return (
     <svg viewBox="-150 -14 300 440" className={className}>
@@ -159,7 +120,7 @@ function Tree({ className }: { className: string }) {
         </g>
       ))}
       {TREE_LIGHTS.map((l, i) => (
-        <Light key={i} id={id} x={l.x} y={l.y} className="noel-bulb" delay={(i % 7) * -0.4} />
+        <Light key={i} id={id} x={l.x} y={l.y} className="season-blink" delay={(i % 7) * -0.4} />
       ))}
       {TREE_BALLS.map((b, i) => (
         <Bauble key={i} id={id} {...b} />
@@ -196,7 +157,7 @@ for (let i = -24; i < 344; i++) {
   }
 }
 
-function Garland({ className = "" }: { className?: string }) {
+export function NoelGarland({ className = "" }: { className?: string }) {
   const id = React.useId();
   const bow = (x: number) => (
     <g key={x} transform={`translate(${x} 12)`} fill="#d62a20" stroke="#8f1512" strokeWidth="0.8">
@@ -228,48 +189,5 @@ function Garland({ className = "" }: { className?: string }) {
       </defs>
       <rect width="100%" height="92" fill={`url(#${id}-swag)`} />
     </svg>
-  );
-}
-
-/**
- * Đêm Noel: đặt trong khung cha có position, không nhận chuột và không in ra giấy.
- * studio: màn tạo đề, chừa thanh đầu trang và cột chọn bên trái.
- */
-export function NoelScene({ className = "", studio = false }: { className?: string; studio?: boolean }) {
-  return (
-    <div aria-hidden className={`no-print noel-sky pointer-events-none overflow-hidden ${className}`}>
-      <svg
-        viewBox="0 0 1200 160"
-        preserveAspectRatio="none"
-        className="absolute inset-x-0 bottom-0 w-full h-28"
-      >
-        <path d="M0 70Q320 0 660 60T1200 34V160H0Z" fill="#8fb4bb" />
-        <path d="M0 104Q280 50 620 98T1200 74V160H0Z" fill="#f1f8f9" />
-      </svg>
-      <Garland className={studio ? "mt-16 lg:left-[400px]" : ""} />
-      {studio ? (
-        <Tree className="hidden lg:block absolute -right-10 bottom-2 h-[340px]" />
-      ) : (
-        <Tree className="absolute right-0 lg:right-6 bottom-2 h-40 lg:h-[54%] lg:max-h-[540px]" />
-      )}
-      {FLAKES.map((f, i) => (
-        <span
-          key={i}
-          className={`noel-flake ${f.crystal ? "noel-crystal" : ""}`}
-          style={
-            {
-              left: `${f.left}%`,
-              top: `${(i * 23) % 97}%`,
-              width: f.size,
-              height: f.size,
-              opacity: f.opacity,
-              "--fall": `${f.duration}s`,
-              "--wait": `${f.delay}s`,
-              "--drift": `${f.drift}px`,
-            } as React.CSSProperties
-          }
-        />
-      ))}
-    </div>
   );
 }

@@ -2,17 +2,18 @@
 
 import React, { useState } from "react";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
-import { NoelScene } from "@/components/studio/Noel";
+import { SeasonScene } from "@/components/studio/season/SeasonScene";
 import { fieldClass } from "@/components/studio/ui";
 import { clientLogin, clientRememberedEmail } from "@/lib/client/saas-store";
+import type { Season } from "@/lib/seasons";
 import type { AppUser } from "@/types/exam";
 
 interface AuthScreenProps {
   onAuthenticated: (user: AppUser) => void;
-  noel?: boolean;
+  season?: Season | null;
 }
 
-export function AuthScreen({ onAuthenticated, noel = false }: AuthScreenProps) {
+export function AuthScreen({ onAuthenticated, season = null }: AuthScreenProps) {
   const [email, setEmail] = useState(() =>
     typeof window === "undefined" ? "" : clientRememberedEmail()
   );
@@ -42,16 +43,16 @@ export function AuthScreen({ onAuthenticated, noel = false }: AuthScreenProps) {
       <div className="bg-sun flex flex-col">
         <div
           className={`relative isolate p-6 lg:p-12 flex-1 flex flex-col ${
-            noel ? "text-white pt-24 pb-44 lg:pt-28" : "justify-center"
+            season ? `pt-28 pb-44 lg:pt-32 ${season.dark ? "text-white" : "text-ink"}` : "justify-center"
           }`}
         >
-          {noel && <NoelScene className="absolute inset-0 -z-10" />}
-          {noel && (
-            <p className="font-script text-4xl lg:text-5xl text-sun mb-3">Merry Christmas</p>
+          {season && <SeasonScene id={season.id} className="absolute inset-0 -z-10" />}
+          {season && (
+            <p className="font-script text-4xl lg:text-5xl text-[var(--season-accent)] mb-3">{season.greeting}</p>
           )}
           <h1
             className={`font-display font-extrabold whitespace-nowrap text-4xl sm:text-6xl xl:text-7xl leading-[1.05] ${
-              noel ? "text-white" : "text-brand"
+              season?.dark ? "text-white" : "text-brand"
             }`}
           >
             Ms Thư - English
@@ -137,7 +138,7 @@ export function AuthScreen({ onAuthenticated, noel = false }: AuthScreenProps) {
             <button
               type="submit"
               disabled={busy}
-              className="noel-snowcap w-full disabled:opacity-60 min-h-13 bg-coral hover:bg-coral-dark text-white font-display font-bold text-lg rounded-2xl transition cursor-pointer"
+              className="season-button w-full disabled:opacity-60 min-h-13 bg-coral hover:bg-coral-dark text-white font-display font-bold text-lg rounded-2xl transition cursor-pointer"
             >
               Vào tạo đề
             </button>

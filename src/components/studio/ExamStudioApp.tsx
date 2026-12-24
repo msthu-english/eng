@@ -19,7 +19,6 @@ import {
   Printer,
   Ruler,
   Settings,
-  Snowflake,
   Sparkles,
   Star,
   Trash2,
@@ -31,8 +30,9 @@ import { PageGuides } from "@/components/exam/PageGuides";
 import { AdminModal } from "@/components/studio/AdminModal";
 import { AiIllustrationModal } from "@/components/studio/AiIllustrationModal";
 import { AuthScreen } from "@/components/studio/AuthScreen";
-import { NoelScene, useNoel } from "@/components/studio/Noel";
+import { SEASON_ICON, SeasonScene } from "@/components/studio/season/SeasonScene";
 import { fieldClass, Segmented, ToolButton } from "@/components/studio/ui";
+import { useSeason } from "@/lib/client/use-season";
 import { DEFAULT_THEME, EXAM_THEMES, getExamTheme } from "@/lib/exam-themes";
 import {
   buildBrowserExamZipBlob,
@@ -117,7 +117,8 @@ export function ExamStudioApp() {
     getPresetExercises(3, "unit-15m")
   );
   const [showMatrixPicker, setShowMatrixPicker] = useState(false);
-  const { inSeason, noel, toggleNoel } = useNoel();
+  const { current: seasonNow, season, previewing, toggle: toggleSeason } = useSeason();
+  const SeasonIcon = seasonNow && SEASON_ICON[seasonNow.id];
   const [paperTheme, setPaperTheme] = useState<ExamThemeId>(DEFAULT_THEME);
   useEffect(() => {
     setPaperTheme(getExamTheme(localStorage.getItem(THEME_KEY) || undefined).id);
@@ -724,7 +725,7 @@ export function ExamStudioApp() {
   if (!user) {
     return (
       <AuthScreen
-        noel={noel}
+        season={season}
         onAuthenticated={(loggedUser) => {
           setUser(loggedUser);
           setAuthorCredit(loggedUser.defaultAuthorCredit || "Ms Thư - English");
@@ -752,8 +753,8 @@ export function ExamStudioApp() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {noel && <NoelScene studio className="fixed inset-0 -z-10" />}
-      <header className="noel-header no-print sticky top-0 z-30 h-16 bg-brand text-white px-4 lg:px-6 flex items-center justify-between gap-3">
+      {season && <SeasonScene id={season.id} studio className="fixed inset-0 -z-10" />}
+      <header className="season-header no-print sticky top-0 z-30 h-16 bg-brand text-white px-4 lg:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 shrink-0 rounded-xl bg-sun text-ink font-display font-extrabold text-lg flex items-center justify-center -rotate-3">
             MT
@@ -768,25 +769,27 @@ export function ExamStudioApp() {
           </div>
         </div>
 
-        {noel && (
+        {season && (
           <p className="hidden lg:block font-script text-3xl text-sun whitespace-nowrap">
-            Merry Christmas
+            {season.greeting}
           </p>
         )}
         <nav className="flex items-center gap-1 shrink-0">
-          {inSeason && (
+          {seasonNow && SeasonIcon && (
             <button
               type="button"
-              title={noel ? "Tắt giao diện Noel" : "Bật giao diện Noel"}
-              aria-label="Giao diện Noel"
-              aria-pressed={noel}
-              onClick={toggleNoel}
+              title={previewing ? "Thôi xem thử" : `${season ? "Tắt" : "Bật"} giao diện ${seasonNow.label}`}
+              aria-label={`Giao diện ${seasonNow.label}`}
+              aria-pressed={!!season}
+              onClick={toggleSeason}
               className={`min-h-11 min-w-11 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 hover:bg-white/15 transition cursor-pointer ${
-                noel ? "text-sun" : ""
+                season ? "text-sun" : ""
               }`}
             >
-              <Snowflake className="w-5 h-5" />
-              <span className="hidden md:inline">Noel</span>
+              <SeasonIcon className="w-5 h-5" />
+              <span className="hidden md:inline">
+                {previewing ? `Thôi xem thử ${seasonNow.label}` : seasonNow.label}
+              </span>
             </button>
           )}
           {(
@@ -1233,7 +1236,7 @@ export function ExamStudioApp() {
               setMobilePane("paper");
               void handleGenerateExam();
             }}
-            className="noel-snowcap w-full min-h-13 rounded-2xl bg-coral hover:bg-coral-dark disabled:opacity-60 text-white font-display font-bold text-lg transition flex items-center justify-center gap-2 cursor-pointer"
+            className="season-button w-full min-h-13 rounded-2xl bg-coral hover:bg-coral-dark disabled:opacity-60 text-white font-display font-bold text-lg transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {generating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1503,8 +1506,8 @@ export function ExamStudioApp() {
             </PageGuides>
             </div>
           ) : (
-            <div className={`no-print max-w-md mx-auto mt-24 text-center space-y-3 ${noel ? "text-white" : "text-ink"}`}>
-              <Eye className={`w-10 h-10 mx-auto ${noel ? "text-sun" : "text-brand"}`} />
+            <div className={`no-print max-w-md mx-auto mt-24 text-center space-y-3 ${season?.dark ? "text-white" : "text-ink"}`}>
+              <Eye className={`w-10 h-10 mx-auto ${season?.dark ? "text-sun" : "text-brand"}`} />
               <p className="font-bold text-sm">
                 Chọn sách, lớp và Unit rồi bấm &ldquo;Tạo đề mới&rdquo;
               </p>
