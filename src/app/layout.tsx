@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Andika, Baloo_2, Be_Vietnam_Pro } from "next/font/google";
+import { Andika, Baloo_2, Be_Vietnam_Pro, Dancing_Script } from "next/font/google";
 import "./globals.css";
 
 const baloo = Baloo_2({
@@ -12,6 +12,13 @@ const andika = Andika({
   subsets: ["latin", "vietnamese"],
   weight: ["400"],
   variable: "--font-andika",
+});
+// Chữ viết tay cho lời chúc Noel, chỉ tải khi giao diện Noel hiện
+const script = Dancing_Script({
+  subsets: ["latin"],
+  weight: ["700"],
+  variable: "--font-dancing",
+  preload: false,
 });
 const vietnam = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
@@ -31,7 +38,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi" className={`${baloo.variable} ${vietnam.variable} ${andika.variable}`}>
+    <html lang="vi" className={`${baloo.variable} ${vietnam.variable} ${andika.variable} ${script.variable}`}>
       <body className="antialiased selection:bg-sun selection:text-ink">
         {children}
       </body>

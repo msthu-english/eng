@@ -2,24 +2,17 @@
 
 import React, { useState } from "react";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { NoelScene } from "@/components/studio/Noel";
 import { fieldClass } from "@/components/studio/ui";
 import { clientLogin, clientRememberedEmail } from "@/lib/client/saas-store";
 import type { AppUser } from "@/types/exam";
 
-const CLASS_PHOTO: [file: string, background: string][] = [
-  ["boy_ben", "bg-[#d6eeff]"],
-  ["girl_mai", "bg-[#ffd0c4]"],
-  ["teacher_ms", "bg-white"],
-  ["girl_rosy", "bg-[#eef7e2]"],
-  ["boy_nam", "bg-[#ffe9b0]"],
-  ["girl_lucy", "bg-[#ece8ff]"],
-];
-
 interface AuthScreenProps {
   onAuthenticated: (user: AppUser) => void;
+  noel?: boolean;
 }
 
-export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
+export function AuthScreen({ onAuthenticated, noel = false }: AuthScreenProps) {
   const [email, setEmail] = useState(() =>
     typeof window === "undefined" ? "" : clientRememberedEmail()
   );
@@ -44,32 +37,26 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     }
   };
 
-  const assetPrefix = window.location.pathname.startsWith("/eng") ? "/eng" : "";
-
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.15fr_1fr] bg-white text-ink">
       <div className="bg-sun flex flex-col">
-        <div className="p-6 lg:p-12 lg:pb-8 flex-1 flex flex-col justify-center">
-          <p className="font-display font-bold text-xl text-brand">Ms Thư - English</p>
-          <h1 className="font-display font-extrabold text-4xl lg:text-5xl leading-[1.1] mt-2 max-w-[14ch]">
-            Tạo đề tiếng Anh lớp 1–12
+        <div
+          className={`relative isolate p-6 lg:p-12 flex-1 flex flex-col ${
+            noel ? "text-white pt-24 pb-44 lg:pt-28" : "justify-center"
+          }`}
+        >
+          {noel && <NoelScene className="absolute inset-0 -z-10" />}
+          {noel && (
+            <p className="font-script text-4xl lg:text-5xl text-sun mb-3">Merry Christmas</p>
+          )}
+          <h1
+            className={`font-display font-extrabold whitespace-nowrap text-4xl sm:text-6xl xl:text-7xl leading-[1.05] ${
+              noel ? "text-white" : "text-brand"
+            }`}
+          >
+            Ms Thư - English
           </h1>
-          <p className="text-base lg:text-lg mt-3 max-w-[46ch]">
-            Tiểu học: Global Success, i-Learn Smart Start, Family and Friends. Lớp 6–12: Global Success.
-            Có tranh, file nghe đọc 2 lần, đáp án, bản in A4 và bản Word để sửa.
-          </p>
-        </div>
-        <div className="grid grid-cols-6 lg:grid-cols-3">
-          {CLASS_PHOTO.map(([file, background]) => (
-            <div key={file} className={`${background} overflow-hidden`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`${assetPrefix}/illustrations/chars/${file}.webp`}
-                alt=""
-                className="block w-full aspect-square lg:max-h-[30vh] object-contain object-bottom mix-blend-multiply"
-              />
-            </div>
-          ))}
+          <p className="font-display font-bold text-2xl lg:text-3xl mt-3">English Test Maker</p>
         </div>
       </div>
 
@@ -150,7 +137,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             <button
               type="submit"
               disabled={busy}
-              className="w-full disabled:opacity-60 min-h-13 bg-coral hover:bg-coral-dark text-white font-display font-bold text-lg rounded-2xl transition cursor-pointer"
+              className="noel-snowcap w-full disabled:opacity-60 min-h-13 bg-coral hover:bg-coral-dark text-white font-display font-bold text-lg rounded-2xl transition cursor-pointer"
             >
               Vào tạo đề
             </button>
