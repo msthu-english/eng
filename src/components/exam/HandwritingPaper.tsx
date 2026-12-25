@@ -241,7 +241,7 @@ export function HandwritingPaper({ exam, editMode, onUpdateExam }: HandwritingPa
   };
 
   return (
-    <div className="space-y-8" data-paper-theme={exam.theme}>
+    <div className="space-y-8" data-paper-theme={getExamTheme(exam.theme).id}>
       <div className="a4-page rounded-2xl overflow-hidden text-[13px] leading-snug text-ink flex flex-col">
         <header className="bg-sun/30 px-7 pt-5 pb-4">
           <div className="flex justify-between text-[12px] font-semibold mb-2">

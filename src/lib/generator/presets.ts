@@ -79,9 +79,9 @@ export const EXERCISE_CATALOG: {
   },
   {
     type: "speech-bubble",
-    labelVi: "Speech Bubbles: Look at the characters and write",
+    labelVi: "Look and write (Nhìn tranh, từ gợi ý, viết câu)",
     skill: "READING_WRITING",
-    recommendedGrades: [1, 2, 3, 4],
+    recommendedGrades: [1, 2, 3, 4, 5],
   },
   {
     type: "look-tick-cross",
@@ -282,5 +282,5 @@ export function getRecommendedTheme(
   _examType?: ExamType,
   _grade?: GradeLevel
 ): ExamThemeId {
-  return "vibrant-cards";
+  return "pastel-frame";
 }

@@ -18,10 +18,14 @@ export type ExamType =
 export type ReviewDensity = "standard" | "extended" | "intensive";
 
 export type ExamThemeId =
-  | "vibrant-cards"
   | "pastel-frame"
-  | "navy-academic"
-  | "ink-saver";
+  | "school-official"
+  | "international"
+  | "storybook"
+  | "folder-tabs"
+  | "chalkboard"
+  | "toeic"
+  | "ielts";
 
 export type CognitiveLevel = "nhan-biet" | "thong-hieu" | "van-dung";
 

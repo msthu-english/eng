@@ -1195,7 +1195,7 @@ function renderExerciseToDocxBlocks(
                           : []),
                       ],
                     }),
-                    ...(ex.type === "translate-vi-en"
+                    ...(ex.type === "translate-vi-en" || (ex.type === "speech-bubble" && !it.speechBubble)
                       ? [
                           new Paragraph({
                             spacing: { before: 80 },

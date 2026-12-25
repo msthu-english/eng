@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { A4ExamPaper } from "@/components/exam/A4ExamPaper";
+import { ThemePicker } from "@/components/studio/ThemePicker";
 import { PageGuides } from "@/components/exam/PageGuides";
 import { AdminModal } from "@/components/studio/AdminModal";
 import { AiIllustrationModal } from "@/components/studio/AiIllustrationModal";
@@ -33,7 +34,7 @@ import { AuthScreen } from "@/components/studio/AuthScreen";
 import { SEASON_ICON, SeasonScene } from "@/components/studio/season/SeasonScene";
 import { fieldClass, Segmented, ToolButton } from "@/components/studio/ui";
 import { useSeason } from "@/lib/client/use-season";
-import { DEFAULT_THEME, EXAM_THEMES, getExamTheme } from "@/lib/exam-themes";
+import { DEFAULT_THEME, getExamTheme } from "@/lib/exam-themes";
 import {
   buildBrowserExamZipBlob,
   renderAiIllustrationDetailed,
@@ -956,46 +957,7 @@ export function ExamStudioApp() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <div className="font-semibold">Mẫu đề</div>
-              <div role="radiogroup" aria-label="Mẫu đề" className="grid grid-cols-2 gap-1.5">
-                {EXAM_THEMES.map((t) => {
-                  const on = (activeExam?.theme ?? paperTheme) === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => handleChooseTheme(t.id)}
-                      className={`text-left p-2 rounded-xl border-2 transition cursor-pointer ${
-                        on ? "border-brand bg-brand-soft" : "border-ink/12 hover:border-ink/30"
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <span
-                          className="w-5 h-3.5 rounded shrink-0 border border-ink/20"
-                          style={{ background: `#${t.word.band}` }}
-                        />
-                        {t.badges.slice(0, 3).map((c) => (
-                          <span
-                            key={c}
-                            className="w-3 h-3 rounded-sm shrink-0"
-                            style={
-                              t.outlineBadges
-                                ? { border: `2px solid ${c}` }
-                                : { background: c }
-                            }
-                          />
-                        ))}
-                      </span>
-                      <span className="block font-semibold text-[13px] mt-1">{t.label}</span>
-                      <span className="block text-[12px] text-ink/65 leading-tight">{t.hint}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <ThemePicker value={activeExam?.theme ?? paperTheme} onChange={handleChooseTheme} />
 
             <div className="space-y-1.5">
               <div className="font-semibold">Số mã đề trộn</div>

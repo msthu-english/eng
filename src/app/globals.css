@@ -203,35 +203,151 @@ html[data-season="noel"] .season-button::before {
   --color-coral: #c9566f;
 }
 
-[data-paper-theme="navy-academic"] {
-  --color-sun: #e8edf7;
-  --color-brand: #1e3a8a;
-  --color-brand-soft: #eef2fa;
-  --color-coral: #1e3a8a;
+/* Mẫu đề đổi cả bố cục (paper-layouts.tsx): bảng màu và vài nét riêng */
+[data-paper-theme="school-official"] {
+  --color-sun: #dcdcdc;
+  --color-brand: #1a1a1a;
+  --color-brand-soft: #f5f5f5;
+  --color-coral: #1a1a1a;
+  --color-ink: #1a1a1a;
+  --font-display: "Times New Roman", Times, serif;
+  font-family: "Times New Roman", Times, serif;
+}
+[data-paper-theme="school-official"] .a4-page {
+  font-size: 14.5px;
+}
+[data-paper-theme="school-official"] .paper-bank,
+[data-paper-theme="school-official"] .paper-passage {
+  background: #ffffff;
+  border: 1px solid #1a1a1a;
+  border-radius: 0;
+}
+[data-paper-theme="international"] {
+  --color-sun: #bcd6e3;
+  --color-brand: #0b4f6c;
+  --color-brand-soft: #edf5f9;
+  --color-coral: #0b4f6c;
+  --color-ink: #17212b;
   --font-display: var(--font-vietnam), "Segoe UI", sans-serif;
 }
-[data-paper-theme="navy-academic"] header .bg-sun {
-  border: 2px solid #1e3a8a;
+[data-paper-theme="international"] .paper-bank,
+[data-paper-theme="international"] .paper-passage {
+  background: #ffffff;
+  border: 2px solid #0b4f6c;
+  border-radius: 0;
 }
-[data-paper-theme="navy-academic"] .rounded-3xl,
-[data-paper-theme="navy-academic"] .rounded-2xl {
-  border-radius: 10px;
+[data-paper-theme="storybook"] {
+  --color-sun: #ffd873;
+  --color-brand: #2468b0;
+  --color-brand-soft: #e9f5fc;
+  --color-coral: #c9471f;
+}
+[data-paper-theme="folder-tabs"] {
+  --color-sun: #ffd98a;
+  --color-brand: #0f6e6a;
+  --color-brand-soft: #e4f2f0;
+  --color-coral: #b4431f;
+}
+[data-paper-theme="chalkboard"] {
+  --color-sun: #ecd0a6;
+  --color-brand: #1f4a3d;
+  --color-brand-soft: #e8f1ed;
+  --color-coral: #9a5b1e;
 }
 
-[data-paper-theme="ink-saver"] {
-  --color-sun: #ffffff;
+[data-paper-theme="toeic"] {
+  --color-sun: #dcdcdc;
   --color-brand: #111111;
-  --color-brand-soft: #f3f3f3;
+  --color-brand-soft: #f4f4f4;
   --color-coral: #111111;
+  --color-ink: #111111;
+  --font-display: Arial, "Helvetica Neue", sans-serif;
+  font-family: Arial, "Helvetica Neue", sans-serif;
 }
-[data-paper-theme="ink-saver"] header .bg-sun,
-[data-paper-theme="ink-saver"] .bg-brand {
-  background: #ffffff !important;
-  border: 2px solid #111111;
+[data-paper-theme="toeic"] .paper-bank,
+[data-paper-theme="toeic"] .paper-passage {
+  background: #ffffff;
+  border: 1px solid #111111;
+  border-radius: 0;
 }
-[data-paper-theme="ink-saver"] .bg-brand,
-[data-paper-theme="ink-saver"] .bg-brand * {
-  color: #111111 !important;
+/* Đáp án xếp dọc, chữ cái không khoanh tròn; TOEIC kẻ dọc ngăn hai cột câu hỏi */
+:is([data-paper-theme="toeic"], [data-paper-theme="ielts"]) .paper-options {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 1px;
+}
+[data-paper-theme="ielts"] {
+  --color-sun: #e3c3c8;
+  --color-brand: #a8122a;
+  --color-brand-soft: #f8f1f2;
+  --color-coral: #a8122a;
+  --color-ink: #1b1b1b;
+  --font-display: Arial, "Helvetica Neue", sans-serif;
+  font-family: Arial, "Helvetica Neue", sans-serif;
+}
+[data-paper-theme="ielts"] .paper-bank {
+  background: #ffffff;
+  border: 1px solid #1b1b1b;
+  border-radius: 0;
+}
+/* Bài đọc để trần như sách đề, chỉ kẻ trên dưới */
+[data-paper-theme="ielts"] .paper-passage {
+  background: #ffffff;
+  border: solid #1b1b1b;
+  border-width: 1px 0;
+  border-radius: 0;
+  padding: 10px 0;
+  text-align: justify;
+}
+[data-paper-theme="ielts"] .paper-letter {
+  width: 1.1em;
+  border: 0;
+  font-size: inherit;
+  justify-content: flex-start;
+}
+[data-paper-theme="toeic"] .paper-letter {
+  width: auto;
+  height: auto;
+  border: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+[data-paper-theme="toeic"] .paper-letter::before {
+  content: "(";
+}
+[data-paper-theme="toeic"] .paper-letter::after {
+  content: ")";
+}
+[data-paper-theme="toeic"] .paper-cols {
+  column-gap: 40px;
+  background: linear-gradient(#8a8a8a, #8a8a8a) center / 1px 100% no-repeat;
+}
+[data-paper-theme="ielts"] .paper-cols > *,
+[data-paper-theme="toeic"] .paper-cols > * {
+  border-bottom: 0;
+}
+
+/* Khung bài bị cắt qua trang mới vẫn đóng viền đủ bốn phía */
+.paper-frame {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* Hai bài nửa trang đứng cạnh nhau: khung cao bằng nhau */
+[data-paper-theme="storybook"] .paper-half,
+[data-paper-theme="folder-tabs"] .paper-half {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+/* Ô sửa tên bài giãn theo chữ, không bị khung hẹp che mất */
+.paper-sections h3 input {
+  width: auto;
+  max-width: 100%;
+  field-sizing: content;
+}
+/* Ô sửa chữ nằm trên nền đậm */
+.on-dark input {
+  background: #ffffff;
+  color: #16204a;
 }
 
 @media print {

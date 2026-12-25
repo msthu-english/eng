@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Clock, Volume2 } from "lucide-react";
+import { Volume2 } from "lucide-react";
 import { ExamIllustration } from "@/components/exam/ExamIllustration";
 import { HandwritingPaper, HandwritingRows } from "@/components/exam/HandwritingPaper";
-import { badgeStyle } from "@/lib/exam-themes";
+import { ExerciseFrame, PaperHeader } from "@/components/exam/paper-layouts";
+import { getExamTheme } from "@/lib/exam-themes";
 import {
   buildVocabSvg,
   resolveStaticCartoonWebpUrl,
@@ -74,7 +75,8 @@ const PICTURE_GRID_TYPES = new Set<ExerciseType>([
 ]);
 
 /** Hai bài hẹp đứng cạnh nhau thì chia đôi trang; bài hẹp lẻ loi được giãn hết trang. */
-function findWideExercises(exercises: ExamExercise[]): Set<string> {
+function findWideExercises(exercises: ExamExercise[], fullIds?: Map<string, string>): Set<string> {
+  const needsFullWidth = (ex: ExamExercise) => fullIds?.has(ex.id) || isWideExercise(ex);
   const wide = new Set<string>();
   for (let i = 0; i < exercises.length; i++) {
     const ex = exercises[i];
@@ -90,7 +92,27 @@ function findWideExercises(exercises: ExamExercise[]): Set<string> {
   return wide;
 }
 
-function needsFullWidth(ex: ExamExercise): boolean {
+const PART_NAMES: Record<string, string> = {
+  LISTENING: "LISTENING",
+  READING_WRITING: "READING AND WRITING",
+  SPEAKING: "SPEAKING",
+};
+
+/** Bài mở đầu mỗi phần thi, kèm tên phần (chỉ dùng cho mẫu kiểu TOEIC, IELTS). */
+function findPartHeadings(exercises: ExamExercise[], suffix: string): Map<string, string> {
+  const out = new Map<string, string>();
+  exercises.forEach((ex, i) => {
+    const name = PART_NAMES[ex.part];
+    if (name && ex.part !== exercises[i - 1]?.part) out.set(ex.id, name + suffix);
+  });
+  return out;
+}
+
+function questionRange(ex: ExamExercise): string {
+  return `${ex.items[0].number}–${ex.items[ex.items.length - 1].number}`;
+}
+
+function isWideExercise(ex: ExamExercise): boolean {
   return WIDE_TYPES.has(ex.type) || (ex.readingPassage?.length ?? 0) > 180;
 }
 
@@ -120,10 +142,10 @@ function OptionGrid({
 }) {
   const columns = across ? "grid-cols-4" : optionColumns(options, narrow);
   return (
-    <div className={`${across ? "" : "mt-1"} grid ${columns} gap-x-2 gap-y-1`}>
+    <div className={`${across ? "" : "mt-1 paper-options"} grid ${columns} gap-x-2 gap-y-1`}>
       {options.map((opt, idx) => (
         <div key={idx} className="flex items-baseline gap-1.5">
-          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full border-[1.5px] border-ink/45 text-[11px] font-bold shrink-0">
+          <span className="paper-letter inline-flex items-center justify-center w-5 h-5 rounded-full border-[1.5px] border-ink/45 text-[11px] font-bold shrink-0">
             {"ABCD"[idx]}
           </span>
           <span className="min-w-0">{withUnderline(opt)}</span>
@@ -249,11 +271,16 @@ export function A4ExamPaper({
 
   // Đề cương chỉ có tựa đề, lớp, Unit, chương trình: không mã đề, thời gian, ô điểm
   const isOutline = exam.examType === "review-outline";
-  const wideIds = findWideExercises(exam.exercises);
+  const { layout } = getExamTheme(exam.theme);
+  const isToeic = layout === "toeic";
+  const isIelts = layout === "ielts";
+  const partHeadings =
+    isToeic || isIelts ? findPartHeadings(exam.exercises, isToeic ? " TEST" : "") : undefined;
+  const wideIds = findWideExercises(exam.exercises, partHeadings);
   const listeningExercises = exam.exercises.filter((e) => e.part === "LISTENING");
 
   return (
-    <div className="space-y-8" data-paper-theme={exam.theme}>
+    <div className="space-y-8" data-paper-theme={getExamTheme(exam.theme).id}>
       <div className="a4-page rounded-2xl p-7 text-[13px] leading-snug text-ink">
         {isTrialWatermark && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden z-20">
@@ -264,107 +291,86 @@ export function A4ExamPaper({
         )}
 
         <div className="min-h-[calc(291mm-2*var(--page-margin,8mm))] flex flex-col relative">
-          {branding.showCornerCredit && (
-            <div className="flex justify-between items-baseline gap-4 mb-2">
-              <span className="font-semibold">
-                {branding.schoolName ? (
-                  <Editable
-                    edit={editMode}
-                    value={branding.schoolName}
-                    onChange={(schoolName) => updateBranding({ schoolName })}
-                  />
-                ) : (
-                  branding.academicYear
-                )}
-              </span>
-              <span className="font-display font-bold text-brand text-[15px]">
+          <PaperHeader
+            layout={layout}
+            isOutline={isOutline}
+            showCorner={branding.showCornerCredit}
+            showScore={branding.showScoreBox}
+            variant={branding.variantLabel}
+            minutes={branding.durationMinutes}
+            total={branding.totalScore}
+            qr={qrDataUrl}
+            school={
+              branding.schoolName ? (
                 <Editable
-                  edit={editMode && canEditCredit}
-                  value={editMode && canEditCredit ? branding.authorCredit : credit}
-                  onChange={(authorCredit) => updateBranding({ authorCredit })}
-                  className="text-right"
+                  edit={editMode}
+                  value={branding.schoolName}
+                  onChange={(schoolName) => updateBranding({ schoolName })}
                 />
-              </span>
-            </div>
-          )}
+              ) : (
+                branding.academicYear
+              )
+            }
+            credit={
+              <Editable
+                edit={editMode && canEditCredit}
+                value={editMode && canEditCredit ? branding.authorCredit : credit}
+                onChange={(authorCredit) => updateBranding({ authorCredit })}
+                className="text-right"
+              />
+            }
+            titleText={editMode ? undefined : branding.examTitle}
+            title={
+              <Editable
+                edit={editMode}
+                value={branding.examTitle}
+                onChange={(examTitle) => updateBranding({ examTitle })}
+              />
+            }
+            subtitle={
+              <Editable
+                edit={editMode}
+                value={branding.examSubtitle}
+                onChange={(examSubtitle) => updateBranding({ examSubtitle })}
+              />
+            }
+          />
 
-          <header className="avoid-break">
-            <div className="rounded-3xl bg-sun flex items-center gap-4 px-5 py-3.5">
-              <div className={`flex-1 min-w-0 ${isOutline ? "text-center" : ""}`}>
-                <h1 className="font-display font-extrabold text-[27px] leading-[1.1]">
-                  <Editable
-                    edit={editMode}
-                    value={branding.examTitle}
-                    onChange={(examTitle) => updateBranding({ examTitle })}
-                  />
-                </h1>
-                <p className="font-semibold text-[14px] mt-0.5">
-                  <Editable
-                    edit={editMode}
-                    value={branding.examSubtitle}
-                    onChange={(examSubtitle) => updateBranding({ examSubtitle })}
-                  />
-                </p>
-              </div>
-              <div className="shrink-0 flex items-center gap-3">
-                {!isOutline && (
-                <div className="text-right">
-                  <div className="font-display font-bold text-[17px] leading-tight">
-                    {branding.variantLabel}
-                  </div>
-                  <div className="font-semibold flex items-center justify-end gap-1">
-                    <Clock className="w-4 h-4" />
-                    {branding.durationMinutes} minutes
-                  </div>
-                </div>
-                )}
-                {qrDataUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={qrDataUrl} alt="Mã QR file nghe" className="w-16 h-16 rounded-lg" />
-                )}
-              </div>
-            </div>
-
-            {!isOutline && (
-            <div className="flex items-end gap-5 mt-3 font-semibold">
-              {(
-                [
-                  ["Name", "flex-[3]"],
-                  ["Class", "flex-1"],
-                  ["Date", "flex-1"],
-                ] as const
-              ).map(([label, width]) => (
-                <div key={label} className={`${width} flex items-end gap-2`}>
-                  {label}
-                  <WritingLine className="flex-1" />
-                </div>
-              ))}
-              {branding.showScoreBox && (
-                <div className="flex items-center gap-2 rounded-xl border-2 border-brand px-3 py-1 text-brand">
-                  Score <span className="inline-block w-10" /> / {branding.totalScore}
-                </div>
-              )}
-            </div>
-            )}
-          </header>
-
-          <div className="grid grid-cols-2 gap-x-6 gap-y-5 mt-5 items-start flex-1 content-start">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5 mt-5 items-start flex-1 content-start paper-sections">
             {exam.exercises.map((ex) => (
               <section
                 key={ex.id}
                 data-break-id={ex.id}
-                className={`min-w-0 avoid-break ${wideIds.has(ex.id) ? "col-span-2" : ""} ${
+                className={`min-w-0 ${ex.type === "unit-theory" ? "" : "avoid-break"} ${
+                  wideIds.has(ex.id) ? "col-span-2" : "paper-half"
+                } ${
                   exam.pageBreaks?.includes(ex.id) ? "force-break" : ""
                 }`}
               >
-                <ExerciseHeader
-                  ex={ex}
-                  theme={exam.theme}
-                  editMode={editMode}
-                  isSynthesizing={synthesizingExId === ex.id}
-                  onTitleChange={(title) => updateExercise(ex.id, { title })}
-                  onRequestAudio={onRequestExerciseAudio}
-                />
+                <ExerciseFrame
+                  themeId={exam.theme}
+                  number={ex.exerciseNumber}
+                  title={
+                    <Editable
+                      edit={editMode}
+                      value={ex.title}
+                      onChange={(title) => updateExercise(ex.id, { title })}
+                    />
+                  }
+                  instruction={ex.instruction.replace(/^\(|\)$/g, "")}
+                  fill={!wideIds.has(ex.id)}
+                  partHeading={partHeadings?.get(ex.id)}
+                  range={ex.items.length > 1 ? `Questions ${questionRange(ex)}` : undefined}
+                  audio={
+                    ex.part === "LISTENING" || ex.type === "dialogue-complete" ? (
+                      <ExerciseAudio
+                        ex={ex}
+                        isSynthesizing={synthesizingExId === ex.id}
+                        onRequestAudio={onRequestExerciseAudio}
+                      />
+                    ) : null
+                  }
+                >
 
                 {branding.showExampleRow &&
                   ex.items.length > 0 &&
@@ -377,15 +383,23 @@ export function A4ExamPaper({
                   )}
 
                 {ex.wordBank && ex.wordBank.length > 0 && (
-                  <div className="mb-3 px-4 py-2 rounded-2xl bg-sun/30 font-bold flex flex-wrap justify-center gap-x-6 gap-y-1">
+                  <div className="paper-bank mb-3 px-4 py-2 rounded-2xl bg-sun/30 font-bold flex flex-wrap justify-center gap-x-6 gap-y-1">
                     {ex.wordBank.map((w, idx) => (
                       <span key={`${w}-${idx}`}>{w}</span>
                     ))}
                   </div>
                 )}
 
+                {(isToeic || isIelts) && ex.readingPassage && ex.items.length > 1 && (
+                  <p className={isToeic ? "font-bold mb-1.5" : "mb-1.5"}>
+                    {isToeic
+                      ? `Questions ${questionRange(ex)} refer to the following text.`
+                      : `Read the text below and answer Questions ${questionRange(ex)}.`}
+                  </p>
+                )}
+
                 {ex.readingPassage && (
-                  <div className="mb-3 px-4 py-3 rounded-2xl bg-brand-soft text-[14px] leading-relaxed whitespace-pre-line">
+                  <div className="paper-passage mb-3 px-4 py-3 rounded-2xl bg-brand-soft text-[14px] leading-relaxed whitespace-pre-line">
                     {ex.passageTitle && (
                       <div className="font-display font-bold text-center text-[15px]">{ex.passageTitle}</div>
                     )}
@@ -413,6 +427,7 @@ export function A4ExamPaper({
                   onItemChange={(itemId, patch) => updateItem(ex.id, itemId, patch)}
                   onRequestComfyRender={onRequestComfyRender}
                 />
+                </ExerciseFrame>
               </section>
             ))}
           </div>
@@ -421,7 +436,9 @@ export function A4ExamPaper({
             <span>
               {exam.bookName}, Grade {exam.grade}
             </span>
-            <span className="font-display font-bold text-[15px] text-coral">Good luck!</span>
+            <span className="font-display font-bold text-[15px] text-coral">
+              {partHeadings && !isOutline ? "This is the end of the test." : "Good luck!"}
+            </span>
             {branding.showCornerCredit && <span>{credit}</span>}
           </footer>
         </div>
@@ -523,65 +540,42 @@ export function A4ExamPaper({
   );
 }
 
-function ExerciseHeader({
+function ExerciseAudio({
   ex,
-  theme,
-  editMode,
   isSynthesizing,
-  onTitleChange,
   onRequestAudio,
 }: {
   ex: ExamExercise;
-  theme: string;
-  editMode: boolean;
   isSynthesizing: boolean;
-  onTitleChange: (title: string) => void;
   onRequestAudio?: (exercise: ExamExercise) => void;
 }) {
   return (
-    <div className="flex items-start gap-3 mb-2.5">
-      <span
-        style={badgeStyle(theme, ex.exerciseNumber)}
-        className="w-9 h-9 rounded-xl font-display font-extrabold text-[20px] flex items-center justify-center shrink-0"
-      >
-        {ex.exerciseNumber}
-      </span>
-      <div className="flex-1 min-w-0 min-h-9 flex flex-col justify-center">
-        <h3 className="font-display font-bold text-[17px] leading-tight">
-          <Editable edit={editMode} value={ex.title} onChange={onTitleChange} />
-        </h3>
-        <p className="text-[12px] text-ink/70">{ex.instruction.replace(/^\(|\)$/g, "")}</p>
-      </div>
-
-      {(ex.part === "LISTENING" || ex.type === "dialogue-complete") && (
-        <div className="no-print shrink-0">
-          {ex.listeningAudioUrl ? (
-            <div className="flex items-center gap-2">
-              <audio controls src={ex.listeningAudioUrl} className="h-8 w-40" />
-              <a
-                href={ex.listeningAudioUrl}
-                download={`Audio_Bai_${ex.exerciseNumber}_MsThu.wav`}
-                title="Tải file nghe .wav về máy"
-                className="font-semibold text-brand hover:underline"
-              >
-                Tải
-              </a>
-            </div>
-          ) : (
-            onRequestAudio && (
-              <button
-                type="button"
-                disabled={isSynthesizing}
-                onClick={() => onRequestAudio(ex)}
-                title="Tạo file nghe đọc 2 lần"
-                className="min-h-9 px-2.5 rounded-xl text-brand hover:bg-brand-soft font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Volume2 className="w-4 h-4" />
-                {isSynthesizing ? "Đang tạo..." : "Nghe"}
-              </button>
-            )
-          )}
+    <div className="no-print shrink-0">
+      {ex.listeningAudioUrl ? (
+        <div className="flex items-center gap-2">
+          <audio controls src={ex.listeningAudioUrl} className="h-8 w-40" />
+          <a
+            href={ex.listeningAudioUrl}
+            download={`Audio_Bai_${ex.exerciseNumber}_MsThu.wav`}
+            title="Tải file nghe .wav về máy"
+            className="font-semibold text-brand hover:underline"
+          >
+            Tải
+          </a>
         </div>
+      ) : (
+        onRequestAudio && (
+          <button
+            type="button"
+            disabled={isSynthesizing}
+            onClick={() => onRequestAudio(ex)}
+            title="Tạo file nghe đọc 2 lần"
+            className="min-h-9 px-2.5 rounded-xl text-brand hover:bg-brand-soft font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Volume2 className="w-4 h-4" />
+            {isSynthesizing ? "Đang tạo..." : "Nghe"}
+          </button>
+        )
       )}
     </div>
   );
@@ -740,7 +734,9 @@ function ExerciseBody({
     );
   }
 
-  if (ex.type === "speech-bubble") {
+  // Đề lưu từ trước có thể còn bài bong bóng thoại; bài mới là nhìn tranh viết câu
+  const isLookWrite = ex.type === "speech-bubble" && !ex.items.some((it) => it.speechBubble);
+  if (ex.type === "speech-bubble" && !isLookWrite) {
     return (
       <div className="grid grid-cols-2 gap-x-6 gap-y-3">
         {ex.items.map((it) => (
@@ -761,7 +757,7 @@ function ExerciseBody({
     );
   }
 
-  if (ex.type === "translate-vi-en") {
+  if (ex.type === "translate-vi-en" || isLookWrite) {
     return (
       <div className="grid grid-cols-2 gap-x-6 gap-y-3">
         {ex.items.map((it) => (
@@ -834,7 +830,7 @@ function ExerciseBody({
 
   const isTopic = ex.type === "arrange-text" || ex.type === "speaking-topic";
   return (
-    <div className={wide && !SINGLE_COLUMN_TYPES.has(ex.type) ? "grid grid-cols-2 gap-x-6" : ""}>
+    <div className={wide && !SINGLE_COLUMN_TYPES.has(ex.type) ? "paper-cols grid grid-cols-2 gap-x-6" : ""}>
       {ex.items.map((it) => ex.type === "mcq" && it.visualKey ? (
         <div
           key={it.id}
@@ -918,7 +914,7 @@ function TheoryBody({ ex, pageBreaks }: { ex: ExamExercise; pageBreaks?: string[
       {!isSecondary && ex.theoryVocab && ex.theoryVocab.length > 0 && (
         <div>
           <h4 className="font-bold text-[14px] mb-2">Vocabulary: {ex.theoryUnitTitle}</h4>
-          <div className="grid grid-cols-4 gap-x-3 gap-y-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-x-3 gap-y-3">
             {ex.theoryVocab.map((v) => (
               <div key={v.stt} className="flex items-center gap-2.5 min-w-0 avoid-break">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -964,7 +960,7 @@ function TheoryBody({ ex, pageBreaks }: { ex: ExamExercise; pageBreaks?: string[
                 {p.unitTitle &&
                   new Set(all.map((x) => x.unitTitle)).size > 1 &&
                   p.unitTitle !== all[i - 1]?.unitTitle && (
-                    <tr className="avoid-break">
+                    <tr className="avoid-break break-after-avoid">
                       <td colSpan={3} className="px-3 pt-3 pb-1 font-display font-bold text-[13.5px] text-brand">
                         {p.unitTitle}
                       </td>

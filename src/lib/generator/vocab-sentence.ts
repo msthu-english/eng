@@ -424,7 +424,7 @@ export function makeAlignedViEnPair(
   }
 }
 
-function hasWord(sentence: string, word: string): boolean {
+export function hasWord(sentence: string, word: string): boolean {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(sentence);
 }

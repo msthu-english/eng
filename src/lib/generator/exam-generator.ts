@@ -20,6 +20,7 @@ import {
   variedPatterns,
   withArticle,
 } from "@/lib/generator/vocab-sentence";
+import { buildLookWriteItems } from "@/lib/generator/look-write-items";
 import { ALL_CURRICULUM_UNITS } from "@/lib/curriculum";
 import { VISUAL_KEY_RECIPES } from "@/lib/media/illustration-bank.generated";
 import { resolveStaticCartoonWebpUrl } from "@/lib/media/svg-clipart";
@@ -223,7 +224,7 @@ export async function generateExamVariant(
   const rng = createRng(seedBase);
 
   const settings = clientGetSettings();
-  const theme: ExamThemeId = opts.theme || "vibrant-cards";
+  const theme: ExamThemeId = opts.theme || "pastel-frame";
   // Luyện viết là loại riêng: phiếu luyện viết chỉ có bài tập viết, đề khác không có bài này
   const requested =
     opts.exerciseTypes && opts.exerciseTypes.length > 0
@@ -1276,65 +1277,12 @@ function buildSingleExercise(ctx: {
     }
 
     case "speech-bubble": {
-      const studentChars = chars.filter(
-        (c) => c.gender === "boy" || c.gender === "girl"
-      );
-      const activeChars = studentChars.length >= 2 ? studentChars : chars;
-      const pats = variedPatterns(poolPatterns, poolVocab, pickCount(5, 8, 10));
-
-      const findSelfSpeaker = (line: string) => {
-        const m = line.match(/\b(?:I'm|I am|My name is|My name's)\s+([A-Z][a-z]+)/);
-        if (!m) return null;
-        const spokenName = m[1];
-        return (
-          chars.find((c) => c.name.toLowerCase() === spokenName.toLowerCase()) || {
-            name: spokenName,
-            gender: /^(mai|lucy|linh|mary|rosy|holly|amy|jill)$/i.test(spokenName)
-              ? ("girl" as const)
-              : ("boy" as const),
-            visualDesc: spokenName,
-          }
-        );
-      };
-
-      const items: QuestionItem[] = pats.map((p, idx) => {
-        const detectedLeft = findSelfSpeaker(p.question);
-        const detectedRight = findSelfSpeaker(p.answer);
-
-        const c1 =
-          detectedLeft || activeChars[(idx * 2) % activeChars.length];
-        const fallbackRight =
-          activeChars.find((c) => c.name !== c1.name) ||
-          activeChars[(idx * 2 + 1) % activeChars.length];
-        const c2 =
-          detectedRight && detectedRight.name !== c1.name
-            ? detectedRight
-            : fallbackRight;
-
-        // Đổi bên để trống theo từng vòng mẫu câu, để cùng một mẫu không hỏi y hệt hai lần
-        const askBlankOnRight = (idx + Math.floor(idx / Math.max(1, poolPatterns.length))) % 2 === 0;
-        const targetChar = askBlankOnRight ? c2 : c1;
-        const targetLine = askBlankOnRight ? p.answer : p.question;
-        const pronoun =
-          targetChar.gender === "girl" || targetChar.gender === "adult_female"
-            ? "She"
-            : "He";
-        const verb = targetLine.trim().endsWith("?") ? "asks" : "says";
-
-        return {
-          id: uid(),
-          number: idx + 1,
-          prompt: `${targetChar.name} (${pronoun}) ${verb}: ________________________`,
-          speechBubble: {
-            speakerLeft: c1.name,
-            speakerRight: c2.name,
-            bubbleLeft: p.question,
-            bubbleRight: p.answer,
-            blankSide: askBlankOnRight ? "right" : "left",
-          },
-          answer: targetLine,
-          level: "thong-hieu",
-        };
+      const items = buildLookWriteItems({
+        units,
+        grade,
+        count: pickCount(5, 8, 10),
+        shuffle: (arr) => shuffleWithRng(arr, rng),
+        uid,
       });
 
       return {
@@ -1344,7 +1292,7 @@ function buildSingleExercise(ctx: {
         type: "speech-bubble",
         badgeColor: color,
         title: "Look and write.",
-        instruction: "(Look at the characters' speech bubbles and write the missing lines.)",
+        instruction: "(Look at the pictures and the words. Write the sentences.)",
         pointsPerItem: 0.5,
         items,
       };
