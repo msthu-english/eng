@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
-import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-themes";
+import React, { useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { EXAM_THEMES, getExamTheme, type ExamTheme } from "@/lib/exam-themes";
 import type { ExamThemeId } from "@/types/exam";
 
 /** Hình thu nhỏ của tờ đề: vẽ đúng cách sắp đầu đề và khung bài của mẫu. */
@@ -211,41 +212,86 @@ function ThemeThumb({ theme: t }: { theme: ExamTheme }) {
 
 export function ThemePicker({
   value,
+  defaultId,
   onChange,
+  onSetDefault,
 }: {
   value: ExamThemeId;
+  /** Mẫu dùng sẵn cho đề mới mỗi lần mở app */
+  defaultId: ExamThemeId;
   onChange: (id: ExamThemeId) => void;
+  onSetDefault: (id: ExamThemeId) => void;
 }) {
-  const current = EXAM_THEMES.find((t) => t.id === value) || EXAM_THEMES[0];
+  const [open, setOpen] = useState(false);
+  const current = getExamTheme(value);
+  const isDefault = current.id === defaultId;
   return (
     <div className="space-y-1.5">
       <div className="font-semibold">Mẫu đề</div>
-      <div role="radiogroup" aria-label="Mẫu đề" className="grid grid-cols-4 gap-1.5">
-        {EXAM_THEMES.map((t) => {
-          const on = current.id === t.id;
-          return (
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="theme-options"
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-3 p-2 rounded-2xl border border-line bg-white text-left hover:border-brand transition cursor-pointer"
+      >
+        <span className="w-9 shrink-0">
+          <ThemeThumb theme={current} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block font-semibold leading-tight">
+            {current.label}
+            {isDefault && <span className="font-normal text-ink/65"> (mặc định)</span>}
+          </span>
+          <span className="block text-[13px] text-ink/65 leading-snug">{current.hint}</span>
+        </span>
+        <ChevronDown className={`w-5 h-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div id="theme-options" className="space-y-2">
+          <div role="radiogroup" aria-label="Mẫu đề" className="grid grid-cols-4 gap-1.5">
+            {EXAM_THEMES.map((t) => {
+              const on = current.id === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  title={t.hint}
+                  onClick={() => onChange(t.id)}
+                  className={`p-1 rounded-xl border-2 transition cursor-pointer flex flex-col ${
+                    on ? "border-brand bg-brand-soft" : "border-transparent hover:border-ink/25"
+                  }`}
+                >
+                  <ThemeThumb theme={t} />
+                  <span className="mt-1 w-full text-center font-semibold text-[12px] leading-tight">
+                    {t.label}
+                  </span>
+                  {t.id === defaultId && (
+                    <span className="w-full text-center text-[11px] leading-tight text-ink/65">Mặc định</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {isDefault ? (
+            <p className="flex items-center gap-1.5 text-[13px] text-ink/65">
+              <Check className="w-4 h-4 shrink-0" />
+              Đề mới sẽ dùng sẵn mẫu {current.label}.
+            </p>
+          ) : (
             <button
-              key={t.id}
               type="button"
-              role="radio"
-              aria-checked={on}
-              title={t.hint}
-              onClick={() => onChange(t.id)}
-              className={`p-1 rounded-xl border-2 transition cursor-pointer flex flex-col ${
-                on ? "border-brand bg-brand-soft" : "border-transparent hover:border-ink/25"
-              }`}
+              onClick={() => onSetDefault(current.id)}
+              className="w-full px-4 min-h-11 rounded-full border border-brand text-brand font-semibold hover:bg-brand-soft transition cursor-pointer"
             >
-              <ThemeThumb theme={t} />
-              <span className="mt-1 w-full text-center font-semibold text-[12px] leading-tight">
-                {t.label}
-              </span>
+              Đặt {current.label} làm mặc định
             </button>
-          );
-        })}
-      </div>
-      <p className="text-[13px] text-ink/65">
-        {current.label}: {current.hint}
-      </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -31,6 +31,7 @@ import { PageGuides } from "@/components/exam/PageGuides";
 import { AdminModal } from "@/components/studio/AdminModal";
 import { AiIllustrationModal } from "@/components/studio/AiIllustrationModal";
 import { AuthScreen } from "@/components/studio/AuthScreen";
+import { LessonPlanStudio } from "@/components/studio/LessonPlanStudio";
 import { SEASON_ICON, SeasonScene } from "@/components/studio/season/SeasonScene";
 import { fieldClass, Segmented, ToolButton } from "@/components/studio/ui";
 import { useSeason } from "@/lib/client/use-season";
@@ -86,6 +87,7 @@ import type {
   Semester,
 } from "@/types/exam";
 
+const MODE_KEY = "msthu_studio_mode_v1";
 const THEME_KEY = "msthu_exam_theme_v1";
 const MARGIN_KEY = "msthu_page_margin_v1";
 const MARGIN_MIN = 4;
@@ -95,6 +97,15 @@ const MARGIN_DEFAULT = 8;
 export function ExamStudioApp() {
   const [user, setUser] = useState<AppUser | null>(null);
   const [booting, setBooting] = useState(true);
+  /** Đang soạn đề hay soạn giáo án. */
+  const [mode, setMode] = useState<"exam" | "plan">("exam");
+  useEffect(() => {
+    if (localStorage.getItem(MODE_KEY) === "plan") setMode("plan");
+  }, []);
+  const chooseMode = (next: "exam" | "plan") => {
+    setMode(next);
+    localStorage.setItem(MODE_KEY, next);
+  };
 
   const [bookId, setBookId] = useState<BookSeriesId>("global-success");
   const [grade, setGrade] = useState<GradeLevel>(3);
@@ -121,8 +132,11 @@ export function ExamStudioApp() {
   const { current: seasonNow, season, previewing, toggle: toggleSeason } = useSeason();
   const SeasonIcon = seasonNow && SEASON_ICON[seasonNow.id];
   const [paperTheme, setPaperTheme] = useState<ExamThemeId>(DEFAULT_THEME);
+  const [defaultTheme, setDefaultTheme] = useState<ExamThemeId>(DEFAULT_THEME);
   useEffect(() => {
-    setPaperTheme(getExamTheme(localStorage.getItem(THEME_KEY) || undefined).id);
+    const saved = getExamTheme(localStorage.getItem(THEME_KEY) || undefined).id;
+    setPaperTheme(saved);
+    setDefaultTheme(saved);
   }, []);
   const [variantCount, setVariantCount] = useState<number>(1);
 
@@ -416,7 +430,6 @@ export function ExamStudioApp() {
 
   const handleChooseTheme = (id: ExamThemeId) => {
     setPaperTheme(id);
-    localStorage.setItem(THEME_KEY, id);
     setVariants((prev) => prev.map((v) => (v.theme === id ? v : { ...v, theme: id })));
   };
 
@@ -668,6 +681,7 @@ export function ExamStudioApp() {
 
   const handleOpenSaved = async (id: string) => {
     setShowSavedDrawer(false);
+    chooseMode("exam");
     setMobilePane("paper");
     if (id === activeExam?.id) return;
     try {
@@ -755,23 +769,23 @@ export function ExamStudioApp() {
   return (
     <div className="min-h-screen flex flex-col">
       {season && <SeasonScene id={season.id} studio className="fixed inset-0 -z-10" />}
-      <header className="season-header no-print sticky top-0 z-30 h-16 bg-brand text-white px-4 lg:px-6 flex items-center justify-between gap-3">
+      <header className="no-print sticky top-0 z-30 h-16 bg-white/95 border-b border-line text-ink px-4 lg:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 shrink-0 rounded-xl bg-sun text-ink font-display font-extrabold text-lg flex items-center justify-center -rotate-3">
+          <div className="w-10 h-10 shrink-0 rounded-2xl rounded-bl-[5px] bg-brand text-white font-bold flex items-center justify-center">
             MT
           </div>
           <div className="min-w-0">
-            <div className="font-display font-bold text-lg leading-tight truncate">
+            <div className="font-semibold text-lg leading-tight tracking-[-0.02em] truncate">
               Ms Thư - English
             </div>
-            <div className="text-[13px] text-white/80 truncate">
+            <div className="text-[13px] text-ink/70 truncate">
               Xin chào {user.name} ({user.planName})
             </div>
           </div>
         </div>
 
         {season && (
-          <p className="hidden lg:block font-script text-3xl text-sun whitespace-nowrap">
+          <p className="hidden lg:block px-4 py-1.5 rounded-full bg-brand-soft text-sm font-semibold text-[var(--season-accent)] whitespace-nowrap">
             {season.greeting}
           </p>
         )}
@@ -783,8 +797,8 @@ export function ExamStudioApp() {
               aria-label={`Giao diện ${seasonNow.label}`}
               aria-pressed={!!season}
               onClick={toggleSeason}
-              className={`min-h-11 min-w-11 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 hover:bg-white/15 transition cursor-pointer ${
-                season ? "text-sun" : ""
+              className={`min-h-11 min-w-11 px-3.5 rounded-full text-sm font-semibold flex items-center justify-center gap-2 hover:bg-brand-soft hover:text-brand transition cursor-pointer ${
+                season ? "text-brand" : ""
               }`}
             >
               <SeasonIcon className="w-5 h-5" />
@@ -795,6 +809,12 @@ export function ExamStudioApp() {
           )}
           {(
             [
+              [
+                mode === "exam" ? "Soạn giáo án lớp 1–12" : "Tạo đề và phiếu ôn tập",
+                mode === "exam" ? "Giáo án" : "Tạo đề",
+                mode === "exam" ? BookOpen : Edit3,
+                () => chooseMode(mode === "exam" ? "plan" : "exam"),
+              ],
               ["Kho đề đã lưu", "Kho đề", FolderOpen, () => setShowSavedDrawer(true)],
               ...(user.role === "ADMIN"
                 ? ([
@@ -815,7 +835,7 @@ export function ExamStudioApp() {
               title={title}
               aria-label={title}
               onClick={onClick}
-              className="min-h-11 min-w-11 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 hover:bg-white/15 transition cursor-pointer"
+              className="min-h-11 min-w-11 px-3.5 rounded-full text-sm font-semibold flex items-center justify-center gap-2 hover:bg-brand-soft hover:text-brand transition cursor-pointer"
             >
               <Icon className="w-5 h-5" />
               <span className="hidden md:inline">{text}</span>
@@ -824,6 +844,10 @@ export function ExamStudioApp() {
         </nav>
       </header>
 
+      {mode === "plan" ? (
+        <LessonPlanStudio key={user.id} user={user} credit={authorCredit.trim() || "Ms Thư - English"} />
+      ) : (
+      <>
       <div className="no-print lg:hidden sticky top-16 z-20 bg-white p-2 border-b border-ink/10">
         <Segmented
           label="Phần đang xem"
@@ -841,10 +865,10 @@ export function ExamStudioApp() {
         <aside
           className={`no-print ${
             mobilePane === "setup" ? "flex" : "hidden"
-          } lg:flex flex-col w-full lg:w-[400px] shrink-0 bg-white lg:border-r border-ink/10 lg:h-[calc(100vh-64px)] lg:sticky lg:top-16 text-sm text-ink`}
+          } lg:flex flex-col w-full lg:w-[400px] shrink-0 bg-canvas lg:border-r border-line lg:h-[calc(100vh-64px)] lg:sticky lg:top-16 text-sm text-ink`}
         >
-          <div className="flex-1 lg:overflow-y-auto p-5 space-y-6">
-          <section className="space-y-2">
+          <div className="flex-1 lg:overflow-y-auto p-4 space-y-4">
+          <section className="studio-card space-y-2">
             <label htmlFor="book" className="studio-heading">
               Sách giáo khoa
             </label>
@@ -872,7 +896,7 @@ export function ExamStudioApp() {
             )}
           </section>
 
-          <section className="space-y-2">
+          <section className="studio-card space-y-2">
             <h2 className="studio-heading">Lớp và học kỳ</h2>
             <div className="grid grid-cols-6 gap-2">
               {([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as GradeLevel[]).map((g) => (
@@ -882,10 +906,10 @@ export function ExamStudioApp() {
                   aria-label={`Lớp ${g}`}
                   aria-pressed={grade === g}
                   onClick={() => handleExamTypeOrGradeChange(g, examType)}
-                  className={`h-12 rounded-2xl font-display font-extrabold text-xl transition cursor-pointer ${
+                  className={`h-11 rounded-[14px] border font-semibold text-lg transition cursor-pointer ${
                     grade === g
-                      ? "bg-sun text-ink -translate-y-0.5 shadow-[0_4px_0_var(--color-sun-dark)]"
-                      : "bg-brand-soft text-brand hover:bg-brand/15"
+                      ? "border-brand bg-brand text-white"
+                      : "border-line bg-white text-ink hover:border-brand"
                   }`}
                 >
                   {g}
@@ -906,7 +930,7 @@ export function ExamStudioApp() {
             />
           </section>
 
-          <section className="space-y-3">
+          <section className="studio-card space-y-3">
             <h2 className="studio-heading">Loại đề</h2>
             <div className="grid grid-cols-2 gap-2">
               {(
@@ -925,18 +949,14 @@ export function ExamStudioApp() {
                   type="button"
                   aria-pressed={examType === tId}
                   onClick={() => handleExamTypeOrGradeChange(grade, tId)}
-                  className={`px-3.5 py-3 rounded-2xl text-left transition cursor-pointer ${
+                  className={`px-3.5 py-3 rounded-2xl border text-left transition cursor-pointer ${
                     examType === tId
-                      ? "bg-brand text-white"
-                      : "bg-brand-soft text-ink hover:bg-brand/15"
+                      ? "border-brand bg-brand-soft"
+                      : "border-line bg-white hover:border-brand"
                   }`}
                 >
-                  <span className="block font-bold">{label}</span>
-                  <span
-                    className={`block text-[13px] ${
-                      examType === tId ? "text-white/85" : "text-ink/65"
-                    }`}
-                  >
+                  <span className={`block font-semibold ${examType === tId ? "text-brand" : ""}`}>{label}</span>
+                  <span className="block text-[13px] text-ink/70">
                     {note}
                   </span>
                 </button>
@@ -957,7 +977,16 @@ export function ExamStudioApp() {
               />
             </div>
 
-            <ThemePicker value={activeExam?.theme ?? paperTheme} onChange={handleChooseTheme} />
+            <ThemePicker
+              value={activeExam?.theme ?? paperTheme}
+              defaultId={defaultTheme}
+              onChange={handleChooseTheme}
+              onSetDefault={(id) => {
+                setPaperTheme(id);
+                setDefaultTheme(id);
+                localStorage.setItem(THEME_KEY, id);
+              }}
+            />
 
             <div className="space-y-1.5">
               <div className="font-semibold">Số mã đề trộn</div>
@@ -975,7 +1004,7 @@ export function ExamStudioApp() {
           </section>
 
           {bookId === "custom" ? (
-            <section className="space-y-2">
+            <section className="studio-card space-y-2">
               <h2 className="studio-heading">Từ vựng và mẫu câu của bạn</h2>
               <input
                 value={customTitle}
@@ -1000,7 +1029,7 @@ export function ExamStudioApp() {
               />
             </section>
           ) : (
-            <section className="space-y-2">
+            <section className="studio-card space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="studio-heading">
                   Unit ({selectedUnitIds.length}/{availableUnits.length})
@@ -1029,7 +1058,7 @@ export function ExamStudioApp() {
                 </div>
               </div>
 
-              <div className="max-h-64 overflow-y-auto border border-ink/15 rounded-2xl p-1.5">
+              <div className="max-h-64 overflow-y-auto border border-line rounded-2xl p-1.5">
                 {availableUnits.map((u) => {
                   const checked = selectedUnitIds.includes(u.id);
                   return (
@@ -1062,7 +1091,7 @@ export function ExamStudioApp() {
 
           <section
             hidden={examType === "handwriting"}
-            className="border border-ink/15 rounded-2xl overflow-hidden"
+            className="studio-card !p-0 overflow-hidden"
           >
             <button
               type="button"
@@ -1109,7 +1138,7 @@ export function ExamStudioApp() {
             )}
           </section>
 
-          <section className="space-y-3">
+          <section className="studio-card space-y-3">
             <h2 className="studio-heading">Thông tin in trên đề</h2>
             <div>
               <label htmlFor="credit" className="block text-[13px] font-semibold mb-1">
@@ -1190,7 +1219,7 @@ export function ExamStudioApp() {
           </section>
           </div>
 
-          <div className="sticky bottom-0 p-4 bg-white border-t border-ink/10">
+          <div className="sticky bottom-0 p-4 bg-white border-t border-line">
           <button
             type="button"
             disabled={generating}
@@ -1198,7 +1227,7 @@ export function ExamStudioApp() {
               setMobilePane("paper");
               void handleGenerateExam();
             }}
-            className="season-button w-full min-h-13 rounded-2xl bg-coral hover:bg-coral-dark disabled:opacity-60 text-white font-display font-bold text-lg transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-[50px] rounded-full bg-brand hover:bg-brand-dark disabled:opacity-60 text-white font-semibold text-base transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {generating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1220,7 +1249,7 @@ export function ExamStudioApp() {
             mobilePane === "paper" ? "block" : "hidden"
           } lg:block print:block flex-1 min-w-0 p-3 sm:p-6`}
         >
-          <div className="no-print lg:sticky lg:top-20 z-10 max-w-[860px] mx-auto mb-4 p-1.5 rounded-2xl bg-white shadow-[0_6px_24px_rgb(22_32_74/0.12)] flex flex-wrap items-center gap-1">
+          <div className="no-print lg:sticky lg:top-20 z-10 max-w-[860px] mx-auto mb-4 studio-card !p-1.5 !rounded-[26px] flex flex-wrap items-center gap-1">
             <div className="flex items-center gap-1">
               <ToolButton
                 icon={
@@ -1468,8 +1497,8 @@ export function ExamStudioApp() {
             </PageGuides>
             </div>
           ) : (
-            <div className={`no-print max-w-md mx-auto mt-24 text-center space-y-3 ${season?.dark ? "text-white" : "text-ink"}`}>
-              <Eye className={`w-10 h-10 mx-auto ${season?.dark ? "text-sun" : "text-brand"}`} />
+            <div className="studio-card no-print max-w-md mx-auto mt-28 !py-9 text-center space-y-3">
+              <Eye className="w-10 h-10 mx-auto text-brand" />
               <p className="font-bold text-sm">
                 Chọn sách, lớp và Unit rồi bấm &ldquo;Tạo đề mới&rdquo;
               </p>
@@ -1477,12 +1506,14 @@ export function ExamStudioApp() {
           )}
         </main>
       </div>
+      </>
+      )}
 
       {showSavedDrawer && (
         <div className="no-print fixed inset-0 z-40 bg-ink/60 flex justify-end">
           <div className="bg-white w-full max-w-md h-full shadow-2xl p-5 flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="font-display font-bold text-xl text-ink">
+              <h3 className="font-semibold text-xl tracking-[-0.012em] text-ink">
                 Kho đề đã lưu ({library.length})
               </h3>
               <button

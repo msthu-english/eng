@@ -1,16 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand: #2340c7;
-  --color-brand-dark: #182c8f;
-  --color-brand-soft: #eceffd;
+  --color-brand: #4453c4;
+  --color-brand-dark: #333fa0;
+  --color-brand-soft: #f0f1fd;
   --color-sun: #ffc93c;
   --color-sun-dark: #e0a50f;
-  --color-coral: #d93a26;
-  --color-coral-dark: #b32a18;
-  --color-ink: #16204a;
-  --color-canvas: #ffefbf;
-  --font-display: var(--font-baloo), "Segoe UI", sans-serif;
+  --color-coral: #b5403a;
+  --color-coral-dark: #8f302b;
+  --color-ink: #262b45;
+  --color-line: #e4e6f0;
+  --color-canvas: #fbfbfe;
+  --color-wash-cool: #e6e9ff;
+  --color-wash-warm: #fdecef;
+  --font-display: var(--font-vietnam), "Segoe UI", sans-serif;
   --font-script: var(--font-dancing), cursive;
 }
 
@@ -20,18 +23,43 @@
 }
 
 body {
-  background-color: var(--color-canvas);
-  color: #0f172a;
+  background:
+    radial-gradient(60vw 460px at 100% 0, var(--color-wash-cool), transparent) fixed,
+    radial-gradient(50vw 420px at 30% 100%, var(--color-wash-warm), transparent) fixed,
+    var(--color-canvas);
+  color: var(--color-ink);
   font-family: var(--font-vietnam), "Segoe UI", system-ui, sans-serif;
 }
 
 .studio-heading {
   display: block;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.125rem;
+  font-weight: 600;
+  font-size: 1.05rem;
   line-height: 1.3;
+  letter-spacing: -0.012em;
   color: var(--color-ink);
+}
+
+.studio-card {
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 22px;
+  background: #ffffff;
+  box-shadow:
+    0 1px 2px rgb(38 43 69 / 0.04),
+    0 16px 40px -24px rgb(38 43 69 / 0.2);
+}
+
+/* Tờ đề A4 giữ màu và phông riêng, không đổi theo giao diện app */
+:where([data-paper-theme]) {
+  --color-brand: #2340c7;
+  --color-brand-dark: #182c8f;
+  --color-brand-soft: #eceffd;
+  --color-sun: #ffc93c;
+  --color-coral: #d93a26;
+  --color-coral-dark: #b32a18;
+  --color-ink: #16204a;
+  --font-display: var(--font-baloo), "Segoe UI", sans-serif;
 }
 
 :where(button, a, input, select, textarea):focus-visible {
@@ -77,99 +105,79 @@ body {
 
 /* Giao diện theo mùa: chỉ đổi màu app, tờ đề A4 giữ màu gốc */
 html[data-season="tet"] {
-  --color-brand: #a31d14;
-  --color-brand-dark: #7d130c;
-  --color-brand-soft: #fdeeea;
-  --color-canvas: #7a120c;
-  --season-accent: #ffd257;
-  --season-header: linear-gradient(#c4261a, #961710);
-  --season-sky: radial-gradient(70% 60% at 80% 0%, #c93220, transparent 72%), #82150e;
+  --color-brand: #b5363e;
+  --color-brand-dark: #912b32;
+  --color-brand-soft: #f9eff0;
+  --color-wash-cool: #f6e8e9;
+  --color-wash-warm: #fdecc4;
+  --season-accent: #b5363e;
+  --season-sky: linear-gradient(#fdeeee, #fff6e2 80%);
 }
 html[data-season="women"] {
-  --color-brand: #b02a56;
-  --color-brand-dark: #8c1d42;
-  --color-brand-soft: #fdeef2;
-  --color-canvas: #fbdbe2;
-  --season-accent: #b02a56;
-  --season-header: linear-gradient(#c9396a, #a82452);
-  --season-sky: linear-gradient(#fde9ea, #fad3dc);
+  --color-brand: #a93b69;
+  --color-brand-dark: #872f54;
+  --color-brand-soft: #f8eff3;
+  --color-wash-cool: #f5e8ee;
+  --color-wash-warm: #f1e7fb;
+  --season-accent: #a93b69;
+  --season-sky: linear-gradient(#fdeff5, #f7f0fd 80%);
 }
 html[data-season="summer"] {
-  --color-brand: #0b6b99;
-  --color-brand-dark: #07527a;
-  --color-brand-soft: #e6f5fb;
-  --color-canvas: #a5e0f3;
-  --season-accent: #b8361f;
-  --season-header: linear-gradient(#0d7eb0, #086692);
-  --season-sky: linear-gradient(#8fd9f3, #d5f3fa);
+  --color-brand: #1f70a2;
+  --color-brand-dark: #195a82;
+  --color-brand-soft: #edf4f8;
+  --color-wash-cool: #e5eff4;
+  --color-wash-warm: #fff0cf;
+  --season-accent: #a34c1d;
+  --season-sky: linear-gradient(#e4f3fc, #fff6e6 80%);
 }
 html[data-season="school"] {
-  --color-brand: #1d5a49;
-  --color-brand-dark: #134336;
-  --color-brand-soft: #e7f3ee;
-  --color-canvas: #1f4d40;
-  --season-accent: #ffd257;
-  --season-header: linear-gradient(#2a6f5a, #1c5242);
-  --season-sky: radial-gradient(80% 70% at 50% 20%, #2b6656, transparent 80%), #1d483c;
+  --color-brand: #2b6a9c;
+  --color-brand-dark: #22557d;
+  --color-brand-soft: #eef3f7;
+  --color-wash-cool: #e7eef4;
+  --color-wash-warm: #fdeccb;
+  --season-accent: #2b6a9c;
+  --season-sky: linear-gradient(#e6f2fb, #fdf5e8 80%);
 }
 html[data-season="midautumn"] {
-  --color-brand: #2f3a8c;
-  --color-brand-dark: #212a6b;
-  --color-brand-soft: #ecedfa;
-  --color-canvas: #151b4a;
-  --season-accent: #ffd257;
-  --season-header: linear-gradient(#333f96, #232c72);
-  --season-sky: radial-gradient(70% 60% at 75% 40%, #35429a, transparent 75%), #141a48;
+  --color-brand: #5a4ba8;
+  --color-brand-dark: #483c86;
+  --color-brand-soft: #f2f1f8;
+  --color-wash-cool: #eceaf5;
+  --color-wash-warm: #fdeccb;
+  --season-accent: #8a5010;
+  --season-sky: linear-gradient(#e5e6f8, #fdf0d8 80%);
 }
 html[data-season="halloween"] {
-  --color-brand: #5b2d8a;
-  --color-brand-dark: #42206a;
-  --color-brand-soft: #f2ebfa;
-  --color-canvas: #22103a;
-  --season-accent: #ffb04a;
-  --season-header: linear-gradient(#5c2e8c, #3f1f66);
-  --season-sky: radial-gradient(70% 60% at 75% 50%, #5d2c7f, transparent 75%), #210f38;
+  --color-brand: #6a4a9c;
+  --color-brand-dark: #553b7d;
+  --color-brand-soft: #f3f1f7;
+  --color-wash-cool: #eeeaf4;
+  --color-wash-warm: #fde6cf;
+  --season-accent: #9c4a12;
+  --season-sky: linear-gradient(#ece6f8, #fdeedd 80%);
 }
 html[data-season="teachers"] {
-  --color-brand: #0f5f6e;
-  --color-brand-dark: #0a4753;
-  --color-brand-soft: #e6f2f4;
-  --color-canvas: #10515e;
-  --season-accent: #ffcf6b;
-  --season-header: linear-gradient(#136c7c, #0c515e);
-  --season-sky: radial-gradient(70% 60% at 85% 0%, #1f8293, transparent 72%), #0f4e5b;
+  --color-brand: #26705c;
+  --color-brand-dark: #1e5a4a;
+  --color-brand-soft: #eef4f2;
+  --color-wash-cool: #e6efec;
+  --color-wash-warm: #fde7ea;
+  --season-accent: #a63f74;
+  --season-sky: linear-gradient(#eaf5f0, #fdf3ea 80%);
 }
 html[data-season="noel"] {
-  --color-brand: #10503b;
-  --color-brand-dark: #0e402e;
-  --color-brand-soft: #e6f2ec;
-  --color-canvas: #0b2229;
-  --season-accent: #ffc93c;
-  --season-header: linear-gradient(#b8231c, #951813);
-  --season-sky: radial-gradient(70% 55% at 85% 0%, rgb(38 128 96 / 0.55), transparent 70%), radial-gradient(60% 50% at 10% 100%, rgb(176 52 38 / 0.38), transparent 70%), #0b2229;
-}
-:where(html[data-season]) [data-paper-theme] {
-  --color-brand: #2340c7;
-  --color-brand-dark: #182c8f;
-  --color-brand-soft: #eceffd;
+  --color-brand: #25705a;
+  --color-brand-dark: #185442;
+  --color-brand-soft: #ebf5f0;
+  --color-wash-cool: #d9eee4;
+  --color-wash-warm: #fde6e4;
+  --season-accent: #a63d50;
+  --season-sky: linear-gradient(#eef6f8, #f8f4f1 80%);
 }
 .season-sky {
   background: var(--season-sky);
-}
-html[data-season] .season-header {
-  background: var(--season-header);
-}
-/* Tuyết đọng trên nút chính */
-html[data-season="noel"] .season-button {
-  position: relative;
-  overflow: hidden;
-}
-html[data-season="noel"] .season-button::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 18px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='18'%3E%3Cpath transform='translate(0 1)' fill='%23fff' d='M0 0H150V5C142 5 140 11 131 11S120 4 110 4 100 8 91 8 82 3 71 3 60 13 48 13 37 4 27 4 18 8 11 8 6 5 0 5Z'/%3E%3C/svg%3E") 0 -1px repeat-x;
 }
 .season-fall {
   position: absolute;
@@ -180,18 +188,10 @@ html[data-season="noel"] .season-button::before {
     top: -30px !important;
     animation: season-fall var(--fall) linear var(--wait) infinite;
   }
-  .season-blink {
-    animation: season-blink 2.8s ease-in-out infinite;
-  }
 }
 @keyframes season-fall {
   to {
     transform: translate(var(--drift), 110vh) rotate(200deg);
-  }
-}
-@keyframes season-blink {
-  50% {
-    opacity: 0.45;
   }
 }
 
@@ -394,4 +394,30 @@ html[data-season="noel"] .season-button::before {
     break-before: page;
     page-break-before: always;
   }
+}
+
+/* Tờ giáo án: khổ và phông văn bản hành chính */
+.plan-page {
+  width: var(--a4-width);
+  min-height: var(--a4-min-height);
+  margin-inline: auto;
+  padding: 20mm 15mm 20mm 25mm;
+  background: #ffffff;
+  color: #000000;
+  font-family: "Times New Roman", Tinos, serif;
+  font-size: 13pt;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  box-shadow: 0 16px 40px -24px rgb(38 43 69 / 0.35);
+}
+.plan-page u {
+  text-underline-offset: 2px;
+}
+.plan-editable:hover {
+  background: var(--color-brand-soft);
+}
+.plan-editable:focus {
+  outline: 2px solid var(--color-brand);
+  background: #ffffff;
 }

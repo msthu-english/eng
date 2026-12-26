@@ -25,8 +25,6 @@ export interface Season {
   id: SeasonId;
   label: string;
   greeting: string;
-  /** Nền tối thì chữ trên nền dùng màu trắng. */
-  dark: boolean;
   fixed?: FixedRange;
   lunar?: LunarRange & { day: number; month: number; name: string };
 }
@@ -36,22 +34,20 @@ export const SEASONS: Season[] = [
     id: "tet",
     label: "Tết",
     greeting: "Chúc mừng năm mới",
-    dark: true,
     lunar: { day: 1, month: 1, name: "mùng 1 Tết", before: 14, after: 9 },
   },
-  { id: "women", label: "8/3", greeting: "Happy Women's Day", dark: false, fixed: { start: "1/3", end: "8/3" } },
-  { id: "summer", label: "Hè", greeting: "Hello Summer", dark: false, fixed: { start: "1/6", end: "31/7" } },
-  { id: "school", label: "Khai giảng", greeting: "Back to School", dark: true, fixed: { start: "25/8", end: "10/9" } },
+  { id: "women", label: "8/3", greeting: "Happy Women's Day", fixed: { start: "1/3", end: "8/3" } },
+  { id: "summer", label: "Hè", greeting: "Hello Summer", fixed: { start: "1/6", end: "31/7" } },
+  { id: "school", label: "Khai giảng", greeting: "Back to School", fixed: { start: "25/8", end: "10/9" } },
   {
     id: "midautumn",
     label: "Trung thu",
     greeting: "Vui Tết Trung thu",
-    dark: true,
     lunar: { day: 15, month: 8, name: "rằm tháng 8", before: 14, after: 0 },
   },
-  { id: "halloween", label: "Halloween", greeting: "Happy Halloween", dark: true, fixed: { start: "20/10", end: "31/10" } },
-  { id: "teachers", label: "20/11", greeting: "Tri ân thầy cô", dark: true, fixed: { start: "10/11", end: "20/11" } },
-  { id: "noel", label: "Noel", greeting: "Merry Christmas", dark: true, fixed: { start: "1/12", end: "5/1" } },
+  { id: "halloween", label: "Halloween", greeting: "Happy Halloween", fixed: { start: "20/10", end: "31/10" } },
+  { id: "teachers", label: "20/11", greeting: "Tri ân thầy cô", fixed: { start: "10/11", end: "20/11" } },
+  { id: "noel", label: "Noel", greeting: "Merry Christmas", fixed: { start: "1/12", end: "5/1" } },
 ];
 
 export interface SeasonConfig {

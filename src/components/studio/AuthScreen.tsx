@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail, Star } from "lucide-react";
 import { SeasonScene } from "@/components/studio/season/SeasonScene";
 import { fieldClass } from "@/components/studio/ui";
 import { clientLogin, clientRememberedEmail } from "@/lib/client/saas-store";
@@ -39,32 +39,23 @@ export function AuthScreen({ onAuthenticated, season = null }: AuthScreenProps) 
   };
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-[1.15fr_1fr] bg-white text-ink">
-      <div className="bg-sun flex flex-col">
-        <div
-          className={`relative isolate p-6 lg:p-12 flex-1 flex flex-col ${
-            season ? `pt-28 pb-44 lg:pt-32 ${season.dark ? "text-white" : "text-ink"}` : "justify-center"
-          }`}
-        >
-          {season && <SeasonScene id={season.id} className="absolute inset-0 -z-10" />}
-          {season && (
-            <p className="font-script text-4xl lg:text-5xl text-[var(--season-accent)] mb-3">{season.greeting}</p>
-          )}
-          <h1
-            className={`font-display font-extrabold whitespace-nowrap text-4xl sm:text-6xl xl:text-7xl leading-[1.05] ${
-              season?.dark ? "text-white" : "text-brand"
-            }`}
-          >
-            Ms Thư - English
-          </h1>
-          <p className="font-display font-bold text-2xl lg:text-3xl mt-3">English Test Maker</p>
-        </div>
-      </div>
+    <div className="relative isolate min-h-screen flex flex-col items-center px-4 pt-24 pb-40 text-ink">
+      {season && <SeasonScene id={season.id} className="fixed inset-0 -z-10" />}
+      {season && (
+        <p className="mb-4 px-4 py-1.5 rounded-full bg-white shadow-[0_0_0_1px_rgb(38_43_69/0.05)] text-[15px] font-semibold text-[var(--season-accent)] flex items-center gap-2">
+          <Star className="w-4 h-4 text-[#c79a3b]" />
+          {season.greeting}
+        </p>
+      )}
+      <h1 className="text-center font-semibold whitespace-nowrap text-[2.4rem] sm:text-6xl leading-[1.14] tracking-[-0.035em]">
+        Ms Thư - English
+      </h1>
+      <p className="mt-2 text-lg sm:text-xl text-ink/80">English Test Maker</p>
 
-      <div className="flex items-center justify-center p-6 lg:p-12">
-        <div className="w-full max-w-sm">
-          <h2 className="font-display font-bold text-2xl mb-1">Đăng nhập</h2>
-          <p className="text-sm text-ink/65 mb-5">
+      <div className="studio-card w-full max-w-[464px] mt-8 !p-6 sm:!p-[30px]">
+        <div>
+          <h2 className="font-semibold text-[1.75rem] leading-tight tracking-[-0.022em] mb-1">Đăng nhập</h2>
+          <p className="text-sm text-ink/70 mb-5">
             Tài khoản do Ms Thư cấp. Chưa có tài khoản thì liên hệ Ms Thư.
           </p>
 
@@ -74,7 +65,7 @@ export function AuthScreen({ onAuthenticated, season = null }: AuthScreenProps) 
                 Email đăng nhập
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-ink/55 absolute left-3 top-3.5" />
+                <Mail className="w-4 h-4 text-ink/55 absolute left-3 top-3" />
                 <input
                   type="email"
                   name="email"
@@ -92,7 +83,7 @@ export function AuthScreen({ onAuthenticated, season = null }: AuthScreenProps) 
                 Mật khẩu
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-ink/55 absolute left-3 top-3.5" />
+                <Lock className="w-4 h-4 text-ink/55 absolute left-3 top-3" />
                 <input
                   type={showPassword ? "text" : "password"}
                   name="password"
@@ -138,7 +129,7 @@ export function AuthScreen({ onAuthenticated, season = null }: AuthScreenProps) 
             <button
               type="submit"
               disabled={busy}
-              className="season-button w-full disabled:opacity-60 min-h-13 bg-coral hover:bg-coral-dark text-white font-display font-bold text-lg rounded-2xl transition cursor-pointer"
+              className="w-full disabled:opacity-60 min-h-[50px] bg-brand hover:bg-brand-dark text-white font-semibold rounded-full transition cursor-pointer"
             >
               Vào tạo đề
             </button>
