@@ -682,12 +682,13 @@ function encodeWav24kMono(chunks: Float32Array[]): Blob {
  */
 export async function buildBrowserExamZipBlob(
   exam: GeneratedExam,
-  onProgress?: (statusText: string) => void
+  onProgress?: (statusText: string) => void,
+  explanations?: Map<string, string> | null
 ): Promise<Blob> {
   const zip = new JSZip();
   const [studentBlob, keyBlob] = await Promise.all([
     buildStudentExamDocx(exam),
-    buildTeacherKeyDocx(exam),
+    buildTeacherKeyDocx(exam, explanations),
   ]);
 
   const slug = `${exam.bookId}_Grade${exam.grade}_${exam.branding.variantLabel}`.replace(

@@ -12,6 +12,7 @@ import {
   resolveStaticCartoonWebpUrl,
   svgToDataUri,
 } from "@/lib/media/svg-clipart";
+import { explainKey } from "@/lib/explain/key";
 import type {
   ExamExercise,
   ExerciseType,
@@ -23,6 +24,8 @@ interface A4ExamPaperProps {
   exam: GeneratedExam;
   editMode: boolean;
   showAnswerKeySheet: boolean;
+  /** Lời giải thích theo câu, có thì in cùng đáp án */
+  explanations?: Map<string, string> | null;
   isTrialWatermark?: boolean;
   /** Chỉ admin được sửa tên ở góc đề và chân trang */
   canEditCredit?: boolean;
@@ -192,6 +195,21 @@ function Editable({
   );
 }
 
+/** Lời giải thích dưới đáp án; khi sửa đề thì sửa được, xóa hết chữ là bỏ lời giải thích của câu đó. */
+function Explanation({ edit, text, onChange }: { edit: boolean; text: string; onChange: (text: string) => void }) {
+  if (!edit) return text ? <p className="text-ink/85 whitespace-pre-line">{text}</p> : null;
+  return (
+    <textarea
+      value={text}
+      rows={2}
+      aria-label="Lời giải thích"
+      placeholder="Thêm lời giải thích"
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full bg-white/70 border-b border-dashed border-brand px-1 resize-y field-sizing-content"
+    />
+  );
+}
+
 /** Dòng kẻ để học sinh viết. */
 function WritingLine({ className = "" }: { className?: string }) {
   return <div className={`border-b-[1.5px] border-ink/35 h-6 ${className}`} />;
@@ -209,6 +227,7 @@ export function A4ExamPaper({
   exam,
   editMode,
   showAnswerKeySheet,
+  explanations = null,
   isTrialWatermark = false,
   canEditCredit = false,
   synthesizingExId = null,
@@ -449,7 +468,7 @@ export function A4ExamPaper({
           <header className="rounded-3xl bg-brand text-white px-6 py-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
               <h2 className="font-display font-extrabold text-[24px] leading-tight">
-                Đáp án và lời bài nghe
+                {explanations ? "Đáp án, giải thích và lời bài nghe" : "Đáp án và lời bài nghe"}
               </h2>
               <p className="font-semibold text-white/90">
                 {branding.examTitle}, {branding.examSubtitle}
@@ -487,34 +506,45 @@ export function A4ExamPaper({
 
           <section className="mt-5">
             <h3 className="font-display font-bold text-[18px] mb-2">Answer key</h3>
-            <div className="columns-2 gap-4">
+            <div className={explanations ? "" : "columns-2 gap-4"}>
               {exam.exercises
                 .filter((e) => e.type !== "unit-theory")
                 .map((ex) => (
                   <div
                     key={ex.id}
-                    className="mb-4 rounded-2xl bg-brand-soft px-4 py-3 avoid-break"
+                    className={`mb-4 rounded-2xl bg-brand-soft px-4 py-3 ${explanations ? "paper-frame" : "avoid-break"}`}
                   >
-                    <div className="font-bold mb-1.5">
+                    <div className="font-bold mb-1.5 break-after-avoid">
                       {ex.exerciseNumber}. {ex.title}
                     </div>
                     <div
                       className={
-                        ex.items.some((it) => it.answer.length > 18)
+                        explanations
+                          ? "space-y-2"
+                          : ex.items.some((it) => it.answer.length > 18)
                           ? "space-y-1"
                           : "grid grid-cols-2 gap-x-3 gap-y-1"
                       }
                     >
                       {ex.items.map((it) => (
-                        <div key={it.id} className="flex items-baseline gap-1.5">
+                        <div key={it.id} className="flex items-baseline gap-1.5 avoid-break">
                           <span className="text-ink/65 shrink-0">{it.number}.</span>
-                          <span className="font-bold text-brand min-w-0">
-                            <Editable
-                              edit={editMode}
-                              value={it.answer}
-                              onChange={(answer) => updateItem(ex.id, it.id, { answer })}
-                            />
-                          </span>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-brand">
+                              <Editable
+                                edit={editMode}
+                                value={it.answer}
+                                onChange={(answer) => updateItem(ex.id, it.id, { answer })}
+                              />
+                            </span>
+                            {explanations && (
+                              <Explanation
+                                edit={editMode}
+                                text={explanations.get(explainKey(ex.id, it.id)) ?? ""}
+                                onChange={(explanationEdited) => updateItem(ex.id, it.id, { explanationEdited })}
+                              />
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>

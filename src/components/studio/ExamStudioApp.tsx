@@ -14,6 +14,7 @@ import {
   FileDown,
   FolderOpen,
   KeyRound,
+  Lightbulb,
   Loader2,
   LogOut,
   Printer,
@@ -62,7 +63,7 @@ import {
   getUnitsByFilter,
   getUnitsByIds,
 } from "@/lib/curriculum";
-import { buildStudentExamDocx } from "@/lib/export/docx-exporter";
+import { buildStudentExamDocx, buildTeacherKeyDocx } from "@/lib/export/docx-exporter";
 import {
   generateExamVariant,
   parseCustomTopicToUnit,
@@ -88,6 +89,7 @@ import type {
 } from "@/types/exam";
 
 const MODE_KEY = "msthu_studio_mode_v1";
+const EXPLAIN_KEY = "msthu_show_explain_v1";
 const THEME_KEY = "msthu_exam_theme_v1";
 const MARGIN_KEY = "msthu_page_margin_v1";
 const MARGIN_MIN = 4;
@@ -166,6 +168,18 @@ export function ExamStudioApp() {
     localStorage.setItem(MARGIN_KEY, String(v));
   };
   const [showAnswerKeySheet, setShowAnswerKeySheet] = useState(true);
+  const [showExplanations, setShowExplanations] = useState(false);
+  useEffect(() => {
+    if (localStorage.getItem(EXPLAIN_KEY) === "1") setShowExplanations(true);
+  }, []);
+  const toggleExplanations = () => {
+    // Lời giải thích nằm trong trang đáp án nên bật kèm trang đó
+    const next = !(showExplanations && showAnswerKeySheet);
+    setShowExplanations(next);
+    if (next) setShowAnswerKeySheet(true);
+    localStorage.setItem(EXPLAIN_KEY, next ? "1" : "0");
+  };
+  const [explanations, setExplanations] = useState<Map<string, string> | null>(null);
 
   const [generating, setGenerating] = useState(false);
   const [synthesizingAudio, setSynthesizingAudio] = useState(false);
@@ -233,6 +247,20 @@ export function ExamStudioApp() {
   };
 
   const activeExam = variants[activeVariantIdx] || null;
+  useEffect(() => {
+    if (!showExplanations || !activeExam || activeExam.examType === "handwriting") {
+      setExplanations(null);
+      return;
+    }
+    let cancelled = false;
+    // Kho giải thích khá nặng, chỉ tải khi bật
+    import("@/lib/explain")
+      .then(({ explainExam }) => !cancelled && setExplanations(explainExam(activeExam)))
+      .catch(() => !cancelled && setBannerMsg("Chưa tải được lời giải thích, hãy thử tải lại trang."));
+    return () => {
+      cancelled = true;
+    };
+  }, [showExplanations, activeExam]);
   const hasListening =
     activeExam?.exercises.some((e) => e.part === "LISTENING") ?? false;
 
@@ -641,15 +669,18 @@ export function ExamStudioApp() {
     setBannerMsg("Đã vẽ hoàn tất tranh AI cho đề thi!");
   };
 
-  const handleDownloadDocx = async () => {
+  const handleDownloadDocx = async (kind: "student" | "key" = "student") => {
     if (!activeExam) return;
     setExportingDocx(true);
     try {
-      const blob = await buildStudentExamDocx(activeExam);
+      const blob =
+        kind === "key"
+          ? await buildTeacherKeyDocx(activeExam, showExplanations ? explanations : null)
+          : await buildStudentExamDocx(activeExam);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${activeExam.examType === "review-outline" ? "De_Cuong" : "De_Thi"}_${activeExam.bookId}_Lop${activeExam.grade}_${activeExam.branding.variantLabel}_MsThu.docx`;
+      a.download = `${kind === "key" ? "Dap_An" : activeExam.examType === "review-outline" ? "De_Cuong" : "De_Thi"}_${activeExam.bookId}_Lop${activeExam.grade}_${activeExam.branding.variantLabel}_MsThu.docx`;
       a.click();
       URL.revokeObjectURL(url);
     } finally {
@@ -664,8 +695,10 @@ export function ExamStudioApp() {
       "Đang đóng gói Trọn Bộ ZIP (Đề Word .docx + Đáp án & Script .docx + Tóm tắt đáp án)..."
     );
     try {
-      const blob = await buildBrowserExamZipBlob(activeExam, (msg) =>
-        setBannerMsg(msg)
+      const blob = await buildBrowserExamZipBlob(
+        activeExam,
+        (msg) => setBannerMsg(msg),
+        showExplanations ? explanations : null
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1249,8 +1282,8 @@ export function ExamStudioApp() {
             mobilePane === "paper" ? "block" : "hidden"
           } lg:block print:block flex-1 min-w-0 p-3 sm:p-6`}
         >
-          <div className="no-print lg:sticky lg:top-20 z-10 max-w-[860px] mx-auto mb-4 studio-card !p-1.5 !rounded-[26px] flex flex-wrap items-center gap-1">
-            <div className="flex items-center gap-1">
+          <div className="no-print lg:sticky lg:top-20 z-10 max-w-[1000px] mx-auto mb-4 studio-card !p-1.5 !rounded-[26px] flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 lg:gap-0.5">
               <ToolButton
                 icon={
                   <Star
@@ -1283,9 +1316,19 @@ export function ExamStudioApp() {
               >
                 Đáp án
               </ToolButton>
+              {activeExam?.examType !== "handwriting" && (
+                <ToolButton
+                  icon={<Lightbulb className="w-4 h-4" />}
+                  pressed={showExplanations && showAnswerKeySheet}
+                  title="Ghi lý do dưới từng đáp án, có trong bản in và file Word đáp án"
+                  onClick={toggleExplanations}
+                >
+                  Giải thích
+                </ToolButton>
+              )}
             </div>
             <span aria-hidden className="hidden sm:block w-px h-6 bg-ink/10 mx-1" />
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 lg:gap-0.5">
               {hasListening && (
                 <ToolButton
                   icon={
@@ -1321,7 +1364,7 @@ export function ExamStudioApp() {
                 disabled={!activeExam}
                 onClick={() => setShowPageGuides((v) => !v)}
               >
-                Chia trang A4
+                Trang A4
               </ToolButton>
             </div>
             <div className="relative flex items-center gap-1 ml-auto">
@@ -1364,6 +1407,25 @@ export function ExamStudioApp() {
                         <span className="block text-[12px] text-ink/60">Đề học sinh (.docx)</span>
                       </span>
                     </button>
+                    {activeExam?.examType !== "handwriting" && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowDownloadMenu(false);
+                          handleDownloadDocx("key");
+                        }}
+                        className="w-full flex items-start gap-3 px-3 py-2 rounded-xl text-left hover:bg-brand-soft cursor-pointer"
+                      >
+                        <KeyRound className="w-4 h-4 mt-0.5 text-brand shrink-0" />
+                        <span>
+                          <span className="block text-[13px] font-semibold text-ink">Đáp án Word</span>
+                          <span className="block text-[12px] text-ink/60">
+                            {showExplanations ? "Đáp án, giải thích và lời nghe" : "Đáp án và lời nghe"}
+                          </span>
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       role="menuitem"
@@ -1376,7 +1438,7 @@ export function ExamStudioApp() {
                       <Archive className="w-4 h-4 mt-0.5 text-brand shrink-0" />
                       <span>
                         <span className="block text-[13px] font-semibold text-ink">Trọn bộ ZIP</span>
-                        <span className="block text-[12px] text-ink/60">Đề, đáp án và file nghe</span>
+                        <span className="block text-[12px] text-ink/60">{showExplanations ? "Đề, đáp án có giải thích và file nghe" : "Đề, đáp án và file nghe"}</span>
                       </span>
                     </button>
                   </div>
@@ -1488,6 +1550,7 @@ export function ExamStudioApp() {
               editMode={editMode}
               canEditCredit={user.role === "ADMIN"}
               showAnswerKeySheet={showAnswerKeySheet}
+              explanations={explanations}
               isTrialWatermark={user.role === "TRIAL"}
               synthesizingExId={synthesizingExId}
               onUpdateExam={handleUpdateActiveExam}

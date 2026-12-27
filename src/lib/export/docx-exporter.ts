@@ -28,6 +28,7 @@ import type {
   SpeechBubbleVisual,
 } from "@/types/exam";
 import { getExamTheme } from "@/lib/exam-themes";
+import { explainKey } from "@/lib/explain/key";
 
 /** Màu của mẫu đề đang xuất; đặt ở đầu mỗi lần xuất file. */
 let W = getExamTheme().word;
@@ -1315,7 +1316,10 @@ function renderExerciseToDocxBlocks(
 /**
  * Exports Teacher's Listening Script & Complete Answer Key as an editable .docx
  */
-export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
+export async function buildTeacherKeyDocx(
+  exam: GeneratedExam,
+  explanations?: Map<string, string> | null
+): Promise<Blob> {
   W = getExamTheme(exam.theme).word;
   const credit = exam.branding.authorCredit || "Ms Thư - English";
   const children: (Paragraph | Table)[] = [
@@ -1413,14 +1417,33 @@ export async function buildTeacherKeyDocx(exam: GeneratedExam): Promise<Blob> {
             bold: true,
             size: 20,
           }),
-          new TextRun({
-            text: ex.items.map((it) => `${it.number}. ${it.answer}`).join("   |   "),
-            size: 20,
-            color: "16204A",
-          }),
+          ...(explanations
+            ? []
+            : [
+                new TextRun({
+                  text: ex.items.map((it) => `${it.number}. ${it.answer}`).join("   |   "),
+                  size: 20,
+                  color: "16204A",
+                }),
+              ]),
         ],
+        keepNext: !!explanations,
       })
     );
+    if (!explanations) continue;
+    for (const it of ex.items) {
+      const why = explanations.get(explainKey(ex.id, it.id));
+      children.push(
+        new Paragraph({
+          spacing: { after: 60 },
+          indent: { left: 280, hanging: 280 },
+          children: [
+            new TextRun({ text: `${it.number}. ${it.answer}`, bold: true, size: 20, color: "16204A" }),
+            ...(why ? [new TextRun({ text: why, break: 1, size: 20 })] : []),
+          ],
+        })
+      );
+    }
   }
 
   const doc = new Document({

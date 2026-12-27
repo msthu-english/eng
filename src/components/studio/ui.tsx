@@ -58,7 +58,7 @@ export function ToolButton({
     <button
       type="button"
       aria-pressed={pressed}
-      className={`min-h-10 px-3.5 rounded-full text-[13px] font-semibold flex items-center gap-2 whitespace-nowrap transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${tones[tone]}`}
+      className={`min-h-10 px-3 lg:px-2.5 2xl:px-3.5 rounded-full text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${tones[tone]}`}
       {...rest}
     >
       {icon}

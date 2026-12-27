@@ -205,6 +205,8 @@ export interface QuestionItem {
   speakerVoice?: "narrator" | "boy" | "girl" | "woman" | "man";
   answer: string;
   explanation?: string;
+  /** Lời giải thích giáo viên tự sửa, thay cho lời app tự soạn */
+  explanationEdited?: string;
   level?: CognitiveLevel;
   isExample?: boolean;
 }
