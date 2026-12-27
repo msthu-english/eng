@@ -1162,7 +1162,9 @@ function renderExerciseToDocxBlocks(
   }
 
   // Standard vertical / illustrated list exercises (MCQ, Speech Bubble, Odd One Out, Look Tick/Cross, Reading TF/MCQ, Reorder, Error Correction, Translate)
-  for (const it of ex.items) {
+  // Bài điền từ: học sinh viết thẳng vào chỗ trống trong đoạn văn
+  const inPassage = ex.type === "reading-cloze" && !!ex.readingPassage?.includes("(1) _");
+  for (const it of inPassage ? [] : ex.items) {
     const img =
       ex.type === "speech-bubble" ||
       ex.type === "look-tick-cross" ||

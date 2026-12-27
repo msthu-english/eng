@@ -20,8 +20,9 @@ import {
   variedPatterns,
   withArticle,
 } from "@/lib/generator/vocab-sentence";
+import { storyOf, type UnitStory } from "@/lib/curriculum/stories";
 import { buildLookWriteItems } from "@/lib/generator/look-write-items";
-import { ALL_CURRICULUM_UNITS } from "@/lib/curriculum";
+import { ALL_CURRICULUM_UNITS, getUnitsByFilter } from "@/lib/curriculum";
 import { VISUAL_KEY_RECIPES } from "@/lib/media/illustration-bank.generated";
 import { resolveStaticCartoonWebpUrl } from "@/lib/media/svg-clipart";
 import type {
@@ -345,6 +346,13 @@ export async function generateExamVariant(
     );
   }
 
+  const stories = planStories({
+    units: opts.units,
+    types: chosenExercises,
+    variantIndex: variantIdx,
+    seed: opts.mixSeed ?? seedBase,
+    passages: activeDensity === "standard" ? 1 : 2,
+  });
   for (const exType of isSecondary ? [] : chosenExercises) {
     const color = BADGE_PALETTE[(exNum - 1) % BADGE_PALETTE.length];
     const built = buildSingleExercise({
@@ -359,6 +367,7 @@ export async function generateExamVariant(
       poolPatterns: shuffleWithRng(poolPatterns, rng),
       chars,
       rng,
+      stories,
     });
     if (built) {
       // Attach any cached ComfyUI PNG assets automatically!
@@ -620,6 +629,58 @@ function withoutRepeatedItems(ex: ExamExercise): ExamExercise {
   };
 }
 
+/** Đoạn văn soạn sẵn cho từng dạng bài đọc; trống khi là chủ đề tự nhập. */
+interface StoryPlan {
+  cloze?: UnitStory;
+  trueFalse: UnitStory[];
+  choice: UnitStory[];
+}
+
+/**
+ * Mỗi Unit có đoạn A (điền từ, hoặc trả lời câu hỏi) và đoạn B (Đúng / Sai).
+ * Chọn sao cho đoạn của bài điền từ không hiện đủ chữ ở bài trả lời câu hỏi.
+ */
+function planStories(opts: {
+  units: CurriculumUnit[];
+  types: ExerciseType[];
+  variantIndex: number;
+  seed: number;
+  passages: number;
+}): StoryPlan {
+  const { units, types, variantIndex, seed, passages } = opts;
+  const all = shuffleWithRng(
+    units.flatMap((u) => storyOf(u) ?? []),
+    createRng(seed)
+  );
+  if (all.length === 0) return { trueFalse: [], choice: [] };
+  const from = (start: number) => all.map((_, i) => all[(start + i) % all.length]);
+  const start = (variantIndex - 1) * 2;
+  const cloze = from(start)[0];
+  let choice = from(start + 2);
+  if (types.includes("reading-cloze")) {
+    choice = choice.filter((s) => s !== cloze);
+    if (choice.length === 0) {
+      // Chỉ chọn một Unit: lấy đoạn của Unit liền trước (đã học) hoặc liền sau
+      const unit = units.find((u) => u.id === cloze.unitId)!;
+      const near = getUnitsByFilter({ bookId: unit.bookId, grade: unit.grade }).filter(
+        (u) => Math.abs(u.unitNumber - unit.unitNumber) === 1
+      );
+      choice = near.slice(0, 1).flatMap((u) => storyOf(u) ?? []);
+    }
+  }
+  return { cloze, trueFalse: from(start + 1).slice(0, passages), choice: choice.slice(0, passages) };
+}
+
+/** Từ trong ô từ: viết như bảng từ vựng (tên riêng vẫn viết hoa). */
+const bankWord = (vocab: VocabItem[]) => (word: string) =>
+  vocab.find((v) => v.word.toLowerCase() === word.toLowerCase())?.word ?? word;
+
+/** Hai đoạn trở lên thì ghi Text 1, Text 2 ở đoạn văn và ở câu hỏi. */
+const textLabel = (stories: UnitStory[], i: number) => (stories.length > 1 ? `Text ${i + 1}: ` : "");
+/** Lời hỏi đáp: mỗi lượt lời một dòng. */
+const dialogueLines = (text: string) => text.replace(/([.?!]") (?=")/g, "$1\n");
+const fullText = (s: UnitStory) => s.gapText.replace(/[[\]]/g, "");
+
 function buildSingleExercise(ctx: {
   exNum: number;
   exType: ExerciseType;
@@ -632,8 +693,9 @@ function buildSingleExercise(ctx: {
   poolPatterns: SentencePattern[];
   chars: BookSeriesMeta["characters"];
   rng: () => number;
+  stories: StoryPlan;
 }): ExamExercise | null {
-  const { exNum, exType, color, grade, density, bookId, units, poolVocab, poolPatterns, chars, rng } = ctx;
+  const { exNum, exType, color, grade, density, bookId, units, poolVocab, poolPatterns, chars, rng, stories } = ctx;
   // Tuổi nhân vật đã có ở câu mở đầu, thêm "years old" sẽ tự mâu thuẫn
   const storyVocab = poolVocab.filter((v) => v.word.toLowerCase() !== "years old");
   const uid = () => `q-${exNum}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1397,9 +1459,45 @@ function buildSingleExercise(ctx: {
     }
 
     case "reading-cloze": {
+      if (stories.cloze) {
+        const answers: string[] = [];
+        const readingPassage = stories.cloze.gapText.replace(/\[([^\]]+)\]/g, (_, word: string) => {
+          answers.push(word);
+          return `(${answers.length}) __________`;
+        });
+        return {
+          id: `ex-${exNum}`,
+          part: "READING_WRITING",
+          exerciseNumber: exNum,
+          type: "reading-cloze",
+          badgeColor: color,
+          title: "Read and complete the passage.",
+          instruction: `(Use the words in the box to fill in blanks 1–${answers.length}.)`,
+          pointsPerItem: 0.5,
+          wordBank: shuffleWithRng(answers.map(bankWord(poolVocab)), rng),
+          readingPassage,
+          items: answers.map((answer, idx) => ({
+            id: uid(),
+            number: idx + 1,
+            prompt: `Blank (${idx + 1})`,
+            answer,
+            level: "thong-hieu",
+          })),
+        };
+      }
       const mainChar = chars[0]?.name || "Mai";
       const friendChar = chars[1]?.name || "Nam";
-      const chosen = pickCycle(storyVocab, pickCount(5, 7, 9));
+      // Chủ đề tự nhập: bỏ các câu chỉ khác nhau ở chỗ trống, vì điền từ nào cũng đúng
+      const frames = new Set<string>();
+      const distinct = storyVocab.filter((v) => {
+        const full = makeNarrativeSentenceForVocab(v, mainChar, friendChar, grade);
+        const frame = replaceWordIgnoreCase(full, v.word, "_").replace(/\ban _/, "a _");
+        return !frames.has(frame) && frames.add(frame);
+      });
+      const chosen =
+        distinct.length >= 3
+          ? distinct.slice(0, pickCount(5, 7, 9))
+          : storyVocab.slice(0, pickCount(5, 7, 9));
       const age = grade + 5;
 
       const sentences = chosen.map((v, idx) => {
@@ -1438,6 +1536,28 @@ function buildSingleExercise(ctx: {
     }
 
     case "reading-tf": {
+      if (stories.trueFalse.length > 0) {
+        const picked = stories.trueFalse;
+        return {
+          id: `ex-${exNum}`,
+          part: "READING_WRITING",
+          exerciseNumber: exNum,
+          type: "reading-tf",
+          badgeColor: color,
+          title: "Read and tick or circle True or False.",
+          instruction: "(Read the text carefully and decide if each statement is True or False.)",
+          pointsPerItem: 0.5,
+          readingPassage: picked.map((s, i) => textLabel(picked, i) + dialogueLines(s.tfText)).join("\n"),
+          items: picked
+            .flatMap((s, i) =>
+              shuffleWithRng(s.statements, rng).map((x) => ({
+                prompt: textLabel(picked, i) + x.text,
+                answer: x.isTrue ? "True" : "False",
+              }))
+            )
+            .map((x, idx) => ({ ...x, id: uid(), number: idx + 1, level: "thong-hieu" })),
+        };
+      }
       const mainChar = chars[0]?.name || "Mai";
       const friendChar = chars[1]?.name || "Ben";
       const age = grade + 5;
@@ -1497,6 +1617,32 @@ function buildSingleExercise(ctx: {
     }
 
     case "reading-mcq": {
+      if (stories.choice.length > 0) {
+        const picked = stories.choice;
+        return {
+          id: `ex-${exNum}`,
+          part: "READING_WRITING",
+          exerciseNumber: exNum,
+          type: "reading-mcq",
+          badgeColor: color,
+          title: "Read the passage and circle the correct answer.",
+          instruction: "(Read and circle A, B or C.)",
+          pointsPerItem: 0.5,
+          readingPassage: picked.map((s, i) => textLabel(picked, i) + fullText(s)).join("\n"),
+          items: picked
+            .flatMap((s, i) =>
+              s.questions.map((q) => {
+                const options = shuffleWithRng(q.options, rng);
+                return {
+                  prompt: textLabel(picked, i) + q.question,
+                  options,
+                  answer: `${"ABC"[options.indexOf(q.options[0])]}. ${q.options[0]}`,
+                };
+              })
+            )
+            .map((x, idx) => ({ ...x, id: uid(), number: idx + 1, level: "thong-hieu" })),
+        };
+      }
       const mainChar = chars[1]?.name || "Nam";
       const friendChar = chars[0]?.name || "Lucy";
       const age = grade + 5;

@@ -647,6 +647,8 @@ function ExerciseBody({
     />
   );
 
+  // Học sinh viết thẳng vào chỗ trống trong đoạn văn
+  if (ex.type === "reading-cloze" && ex.readingPassage?.includes("(1) _")) return null;
   if (ex.type === "unit-theory") return <TheoryBody ex={ex} pageBreaks={pageBreaks} />;
   if (ex.type === "handwriting-trace") {
     return (

@@ -41,3 +41,32 @@ export function chosenEvidence(passage: string, code: string, label: string): st
   const quote = index ? splitSentences(passage)[Number(index)] : undefined;
   return [quote && `${label}: “${quote}”`, note.join("=")].filter(Boolean).join(" ");
 }
+
+/**
+ * Đoạn văn ngắn của tiểu học hay dùng he, she, it và lời hỏi đáp: một câu khớp trọn thì trích câu đó,
+ * không thì trích hai câu liền nhau khớp nhất.
+ */
+export function storyEvidence(text: string, question: string, answer: string): string {
+  const sentences = splitSentences(text);
+  const wanted = [...new Set([...words(answer), ...words(answer), ...words(question)])];
+  const answerWords = new Set(words(answer));
+  const weight = (w: string) => (answerWords.has(w) ? 2 : 1);
+  const total = wanted.reduce((n, w) => n + weight(w), 0);
+  const score = (part: string) => {
+    const own = new Set(words(part));
+    return total ? wanted.reduce((n, w) => n + (own.has(w) ? weight(w) : 0), 0) / total : 0;
+  };
+  const isQuestion = (x: string) => /\?["”]?$/.test(x);
+  const best = (parts: string[]) =>
+    parts.map((part) => ({ part, score: score(part) })).sort((a, b) => b.score - a.score)[0];
+  const one = best(sentences.filter((x) => !isQuestion(x)));
+  if (one?.score === 1) return one.part;
+  const two = best(
+    sentences.slice(0, -1).map((x, i) =>
+      // Câu hỏi đứng cuối thì lời đáp nằm ở câu sau nữa
+      [x, sentences[i + 1], isQuestion(sentences[i + 1]) ? sentences[i + 2] : ""].filter(Boolean).join(" ")
+    )
+  );
+  if (!two || Math.max(two.score, one?.score ?? 0) < 0.34) return "";
+  return one && one.score >= two.score ? one.part : two.part;
+}

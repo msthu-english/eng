@@ -10,7 +10,7 @@ import { GRAMMAR_WHY } from "./bank/grammar";
 import { PRON_WHY } from "./bank/pron";
 import { REWRITE_WHY } from "./bank/rewrites";
 import { TALK_WHY } from "./bank/talk";
-import { chosenEvidence, rankEvidence, splitSentences } from "./evidence";
+import { chosenEvidence, rankEvidence, splitSentences, storyEvidence } from "./evidence";
 import { explainKey } from "./key";
 import { expandRule } from "./rules";
 
@@ -233,8 +233,16 @@ function primaryWhy(units: CurriculumUnit[], index: Index, ex: ExamExercise, ite
       return join(item.listeningScriptLine ? `Câu nghe được: “${item.listeningScriptLine}”` : "", glossOf(answer));
     case "unscramble-letters":
     case "look-write-word":
-    case "reading-cloze":
       return glossOf(answer);
+    case "reading-cloze": {
+      // Câu có chỗ trống kèm câu liền trước, nơi thường có gợi ý
+      const sentences = splitSentences(ex.readingPassage ?? "");
+      const at = sentences.findIndex((x) => x.includes(`(${item.number}) _`));
+      const filled = (text: string) =>
+        text.replace(/\((\d+)\) _+/g, (blank, n) => ex.items.find((x) => x.number === Number(n))?.answer ?? blank);
+      const clue = at < 0 ? "" : sentences.slice(Math.max(0, at - 1), at + 1).map(filled).join(" ");
+      return join(glossOf(answer), clue && `Gợi ý trong bài: “${clue}”`);
+    }
     case "picture-word-match": {
       const left = item.prompt.replace(/^\d+\.\s*/, "");
       const word = item.matchRight && exact(item.matchRight) ? item.matchRight : left;
@@ -255,11 +263,16 @@ function primaryWhy(units: CurriculumUnit[], index: Index, ex: ExamExercise, ite
       const v = inText(item.answer);
       return join(v ? `${gloss(v)}.` : "", usage(item.answer) || (v ? "" : orderWhy(item.answer)));
     }
-    case "reading-tf":
-      return answerIsTrue(item)
-        ? "Bài đọc có đúng câu này."
-        : "Bài đọc không nói điều này.";
+    case "reading-tf": {
+      const quote = storyEvidence(textOf(ex, item), "", unlabelled(item.prompt));
+      if (quote) return `Trong bài có câu: “${quote}”`;
+      return answerIsTrue(item) ? "Bài đọc có nói điều này." : "Bài đọc không nói điều này.";
+    }
     case "reading-mcq": {
+      if (/^Text \d+: /.test(item.prompt) || !/^Which item/.test(item.prompt)) {
+        const quote = storyEvidence(textOf(ex, item), unlabelled(item.prompt), answer);
+        return quote ? `Trong bài có câu: “${quote}”` : "Đọc lại cả đoạn văn để tìm ý trả lời.";
+      }
       const direct = splitSentences(ex.readingPassage ?? "").find((x) => hasWord(x, answer));
       return direct ? `Trong bài có câu: “${direct}”` : evidenceWhy(ex.readingPassage, item.prompt, answer, "Trong bài có câu");
     }
@@ -280,6 +293,14 @@ function primaryWhy(units: CurriculumUnit[], index: Index, ex: ExamExercise, ite
       return item.explanation ?? "";
   }
 }
+
+/** Bài có hai đoạn: câu "Text 2: ..." chỉ tìm trong đoạn 2. */
+const unlabelled = (text: string) => text.replace(/^Text \d+: /, "");
+const textOf = (ex: ExamExercise, item: QuestionItem) => {
+  const label = item.prompt.match(/^Text \d+: /)?.[0];
+  const text = ex.readingPassage ?? "";
+  return unlabelled(label ? text.split(/\n(?=Text \d+: )/).find((x) => x.startsWith(label)) ?? text : text);
+};
 
 const hasSentence = (text: string, sentence: string) =>
   sentence.length > 3 && norm(text).includes(norm(sentence).replace(/[.!?]$/, ""));
